@@ -5,8 +5,9 @@ or external third-party packages. Provides:
 - Native KDE Plasma taskbar system tray icon (left-click opens/toggles UI,
   right-click offers quick Match Motherboard / Turn Off / Quit actions).
 - Single-instance activation via user-private local socket.
-- Live RAM RGB preview, color picker, presets, brightness & RGB sliders,
-  Match Motherboard sync, Login Restore, and Start-in-Tray toggles.
+- Simplified, spacious UI: clickable color swatches (click swatch to open the
+  full color picker), flash-safe MSI 800-series motherboard controls (no RGB
+  sliders), independent RAM brightness control, Login Restore & Tray toggles.
 """
 
 from __future__ import annotations
@@ -67,7 +68,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         QColorDialog,
         QComboBox,
         QFrame,
-        QGridLayout,
         QGroupBox,
         QHBoxLayout,
         QLabel,
@@ -100,7 +100,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         probe.disconnectFromServer()
         return 0
 
-    # Clean stale socket file if previous process crashed
     if sock_name.startswith("/") and os.path.exists(sock_name) and not os.path.islink(sock_name):
         try:
             os.unlink(sock_name)
@@ -113,28 +112,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         p = QPainter(pm)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        # Dark rounded badge
         p.setBrush(QColor(22, 24, 30))
         p.setPen(QPen(QColor(70, 76, 90), 2))
         p.drawRoundedRect(QRectF(4, 4, 56, 56), 12, 12)
 
-        # Top RGB diffuser bar
         bar_col = QColor(r, g, b) if lit else QColor(68, 72, 82)
         if lit:
-            glow = QColor(r, g, b, 75)
-            p.setBrush(glow)
+            p.setBrush(QColor(r, g, b, 75))
             p.setPen(Qt.PenStyle.NoPen)
             p.drawRoundedRect(QRectF(9, 13, 46, 14), 6, 6)
         p.setBrush(bar_col)
         p.setPen(Qt.PenStyle.NoPen)
         p.drawRoundedRect(QRectF(11, 16, 42, 8), 4, 4)
 
-        # Heatsink body
         p.setBrush(QColor(42, 46, 56))
         p.setPen(QPen(QColor(82, 90, 108), 1.5))
         p.drawRoundedRect(QRectF(11, 26, 42, 20), 4, 4)
 
-        # Gold DIMM pins
         p.setBrush(QColor(216, 169, 62))
         p.setPen(Qt.PenStyle.NoPen)
         for x in (14, 20, 26, 35, 41, 47):
@@ -143,10 +137,36 @@ def main(argv: Sequence[str] | None = None) -> int:
         p.end()
         return QIcon(pm)
 
+    class ColorSwatchButton(QPushButton):
+        """Clickable rounded color swatch that opens the color picker directly."""
+
+        def __init__(self, tooltip: str) -> None:
+            super().__init__()
+            self._color = QColor(126, 46, 18)
+            self.setFixedSize(56, 28)
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.setToolTip(tooltip)
+
+        def set_rgb(self, r: int, g: int, b: int) -> None:
+            self._color = QColor(r, g, b)
+            self.update()
+
+        def paintEvent(self, _event) -> None:
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            col = QColor(self._color)
+            if not self.isEnabled():
+                col.setAlpha(95)
+            p.setBrush(col)
+            border = QColor(255, 255, 255, 160 if self.underMouse() and self.isEnabled() else 85)
+            p.setPen(QPen(border, 1.5))
+            p.drawRoundedRect(QRectF(1.5, 1.5, self.width() - 3, self.height() - 3), 6, 6)
+            p.end()
+
     class RamPreviewWidget(QWidget):
         def __init__(self) -> None:
             super().__init__()
-            self.setMinimumHeight(94)
+            self.setMinimumHeight(88)
             self.stick_count = 2
             self.red = 126
             self.green = 46
@@ -178,12 +198,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             w, h = self.width(), self.height()
 
-            # Dark card background
             p.setBrush(QColor(26, 29, 36))
             p.setPen(QPen(QColor(60, 66, 78), 1))
             p.drawRoundedRect(QRectF(1, 1, w - 2, h - 2), 12, 12)
 
-            pad_x = 22
+            pad_x = 24
             bar_w = max(40, w - 2 * pad_x)
             bar_h = 14 if self.stick_count <= 2 else 10
             gap = 10 if self.stick_count <= 2 else 6
@@ -357,8 +376,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         def __init__(self) -> None:
             super().__init__()
             self.setWindowTitle("FuryRGB")
-            self.setMinimumWidth(430)
-            self.resize(460, 740)
+            self.setMinimumSize(540, 560)
+            self.resize(560, 610)
 
             self._groups: list[FuryDeviceGroup] = []
             self._mobo_color: MotherboardColor | None = None
@@ -388,10 +407,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             central = QWidget()
             self.setCentralWidget(central)
             root = QVBoxLayout(central)
-            root.setContentsMargins(16, 12, 16, 14)
-            root.setSpacing(10)
+            root.setContentsMargins(18, 14, 18, 14)
+            root.setSpacing(12)
 
-            # Clear system & hardware compatibility header
+            # System & hardware compatibility header
             compat_lbl = QLabel(
                 "For Bazzite & Linux  •  Kingston FURY Beast / Renegade DDR4 & DDR5 RGB  •  MSI 0db0:0076 (Report 0x50) Motherboard"
             )
@@ -412,140 +431,155 @@ def main(argv: Sequence[str] | None = None) -> int:
             status_row.addWidget(self._hw_label, 1)
 
             self._refresh_btn = QPushButton("Refresh")
-            self._refresh_btn.setFixedWidth(74)
+            self._refresh_btn.setMinimumWidth(82)
             self._refresh_btn.clicked.connect(self._detect_async)
             status_row.addWidget(self._refresh_btn)
             root.addLayout(status_row)
 
-            # Lighting group
-            light_box = QGroupBox("Lighting")
-            light_lay = QVBoxLayout(light_box)
-            light_lay.setSpacing(10)
-
-            self._power_chk = QCheckBox("RAM Lighting Enabled")
-            self._power_chk.toggled.connect(self._on_power_toggled)
-            light_lay.addWidget(self._power_chk)
-
-            self._mobo_chk = QCheckBox("Match Motherboard (MSI Mystic Light)")
-            self._mobo_chk.toggled.connect(self._on_sync_mobo_toggled)
-            light_lay.addWidget(self._mobo_chk)
-
-            self._mobo_info_lbl = QLabel("Reading MSI Mystic Light…")
-            self._mobo_info_lbl.setStyleSheet("color: palette(placeholder-text); font-size: 11px; margin-left: 22px;")
-            light_lay.addWidget(self._mobo_info_lbl)
-
-            # Color picker + Hex
-            color_row = QHBoxLayout()
-            color_row.addWidget(QLabel("Color:"))
-            self._hex_edit = QLineEdit()
-            self._hex_edit.setMaxLength(7)
-            self._hex_edit.setFixedWidth(92)
-            self._hex_edit.setPlaceholderText("#RRGGBB")
-            self._hex_edit.editingFinished.connect(self._on_hex_committed)
-            color_row.addWidget(self._hex_edit)
-
-            self._pick_btn = QPushButton("Pick Color…")
-            self._pick_btn.clicked.connect(self._on_pick_color)
-            color_row.addWidget(self._pick_btn)
-            color_row.addStretch(1)
-            light_lay.addLayout(color_row)
-
-            # Presets row
-            preset_row = QHBoxLayout()
-            preset_row.setSpacing(6)
-            preset_row.addWidget(QLabel("Presets:"))
-            self._preset_buttons: list[QPushButton] = []
-            for name, pr, pg, pb in PRESET_SWATCHES:
-                btn = QPushButton()
-                btn.setToolTip(f"{name} ({format_hex_color(pr, pg, pb)})")
-                btn.setFixedSize(QSize(24, 24))
-                pm = QPixmap(18, 18)
-                pm.fill(Qt.GlobalColor.transparent)
-                p = QPainter(pm)
-                p.setRenderHint(QPainter.RenderHint.Antialiasing)
-                p.setBrush(QColor(pr, pg, pb))
-                p.setPen(QPen(QColor(255, 255, 255, 90), 1))
-                p.drawEllipse(1, 1, 16, 16)
-                p.end()
-                btn.setIcon(QIcon(pm))
-                btn.setIconSize(QSize(18, 18))
-                btn.setFlat(True)
-                btn.clicked.connect(self._make_preset_handler(pr, pg, pb))
-                preset_row.addWidget(btn)
-                self._preset_buttons.append(btn)
-            preset_row.addStretch(1)
-            light_lay.addLayout(preset_row)
-
-            # Sliders grid: Brightness, R, G, B
-            grid = QGridLayout()
-            grid.setHorizontalSpacing(10)
-            grid.setVerticalSpacing(6)
-            self._br_slider, self._br_lbl = self._add_slider(grid, 0, "Brightness", 0, 100, "%", self._on_brightness_changed)
-            self._r_slider, self._r_lbl = self._add_slider(grid, 1, "Red", 0, 255, "", self._on_rgb_slider_changed)
-            self._g_slider, self._g_lbl = self._add_slider(grid, 2, "Green", 0, 255, "", self._on_rgb_slider_changed)
-            self._b_slider, self._b_lbl = self._add_slider(grid, 3, "Blue", 0, 255, "", self._on_rgb_slider_changed)
-            light_lay.addLayout(grid)
-
-            root.addWidget(light_box)
-
-            # Flash-safe Motherboard Control Group (MSI 0db0:0076 Report 0x50 only; no RGB sliders)
+            # 1. Motherboard section (MSI 0db0:0076 Report 0x50 — flash-safe, no RGB sliders)
             self._mobo_box = QGroupBox("Motherboard (MSI 800-Series • Flash-Safe)")
             mobo_lay = QVBoxLayout(self._mobo_box)
-            mobo_lay.setSpacing(8)
+            mobo_lay.setSpacing(10)
 
-            mobo_color_row = QHBoxLayout()
-            mobo_color_row.addWidget(QLabel("Color:"))
-            self._mobo_swatch = QLabel()
-            self._mobo_swatch.setFixedSize(22, 22)
-            mobo_color_row.addWidget(self._mobo_swatch)
+            self._mobo_info_lbl = QLabel("Reading MSI Mystic Light…")
+            self._mobo_info_lbl.setWordWrap(True)
+            self._mobo_info_lbl.setStyleSheet("color: palette(placeholder-text); font-size: 11px;")
+            mobo_lay.addWidget(self._mobo_info_lbl)
+
+            mobo_row1 = QHBoxLayout()
+            mobo_row1.setSpacing(10)
+            mobo_row1.addWidget(QLabel("Color:"))
+
+            self._mobo_swatch_btn = ColorSwatchButton("Click to pick motherboard RGB color")
+            self._mobo_swatch_btn.clicked.connect(self._on_mobo_pick_color)
+            mobo_row1.addWidget(self._mobo_swatch_btn)
 
             self._mobo_hex_edit = QLineEdit()
             self._mobo_hex_edit.setMaxLength(7)
             self._mobo_hex_edit.setFixedWidth(92)
             self._mobo_hex_edit.setPlaceholderText("#RRGGBB")
             self._mobo_hex_edit.editingFinished.connect(self._on_mobo_hex_committed)
-            mobo_color_row.addWidget(self._mobo_hex_edit)
+            mobo_row1.addWidget(self._mobo_hex_edit)
 
-            self._mobo_pick_btn = QPushButton("Pick Color…")
-            self._mobo_pick_btn.clicked.connect(self._on_mobo_pick_color)
-            mobo_color_row.addWidget(self._mobo_pick_btn)
-
-            mobo_color_row.addSpacing(8)
-            mobo_color_row.addWidget(QLabel("Level:"))
+            mobo_row1.addSpacing(8)
+            mobo_row1.addWidget(QLabel("Brightness:"))
             self._mobo_level_combo = QComboBox()
+            self._mobo_level_combo.setMinimumWidth(115)
             for lv in range(1, 6):
                 self._mobo_level_combo.addItem(f"{lv}/5 ({lv * 20}%)", lv)
             self._mobo_level_combo.setCurrentIndex(3)
             self._mobo_level_combo.currentIndexChanged.connect(self._on_mobo_level_changed)
-            mobo_color_row.addWidget(self._mobo_level_combo)
-            mobo_color_row.addStretch(1)
-            mobo_lay.addLayout(mobo_color_row)
+            mobo_row1.addWidget(self._mobo_level_combo)
+            mobo_row1.addStretch(1)
+            mobo_lay.addLayout(mobo_row1)
 
-            mobo_footer_row = QHBoxLayout()
-            self._mobo_flash_chk = QCheckBox("Save to Motherboard Flash")
+            mobo_row2 = QHBoxLayout()
+            mobo_row2.setSpacing(10)
+            self._mobo_flash_chk = QCheckBox("Save to Motherboard Flash (unchecked = temporary)")
             self._mobo_flash_chk.setChecked(False)
             self._mobo_flash_chk.setToolTip(
                 "Unchecked = temporary preview until power-off (zero flash wear).\n"
                 "Check only when ready to persist permanently to motherboard NVRAM."
             )
-            mobo_footer_row.addWidget(self._mobo_flash_chk)
-            mobo_footer_row.addStretch(1)
+            mobo_row2.addWidget(self._mobo_flash_chk, 1)
 
-            self._mobo_off_btn = QPushButton("Mobo Off")
+            self._mobo_off_btn = QPushButton("Off")
+            self._mobo_off_btn.setMinimumWidth(64)
             self._mobo_off_btn.clicked.connect(self._on_mobo_off_clicked)
-            mobo_footer_row.addWidget(self._mobo_off_btn)
+            mobo_row2.addWidget(self._mobo_off_btn)
 
-            self._mobo_apply_btn = QPushButton("Apply to Mobo")
+            self._mobo_apply_btn = QPushButton("Apply")
+            self._mobo_apply_btn.setMinimumWidth(82)
             self._mobo_apply_btn.clicked.connect(self._on_mobo_apply_clicked)
-            mobo_footer_row.addWidget(self._mobo_apply_btn)
-            mobo_lay.addLayout(mobo_footer_row)
+            mobo_row2.addWidget(self._mobo_apply_btn)
+            mobo_lay.addLayout(mobo_row2)
 
             root.addWidget(self._mobo_box)
 
-            # Startup / Persistence group
-            startup_box = QGroupBox("Startup & Taskbar")
+            # 2. Kingston FURY RAM section (simplified: click swatch for picker + presets + brightness)
+            ram_box = QGroupBox("Kingston FURY RAM")
+            ram_lay = QVBoxLayout(ram_box)
+            ram_lay.setSpacing(10)
+
+            self._mobo_chk = QCheckBox("Match Motherboard Color")
+            self._mobo_chk.toggled.connect(self._on_sync_mobo_toggled)
+            ram_lay.addWidget(self._mobo_chk)
+
+            ram_color_row = QHBoxLayout()
+            ram_color_row.setSpacing(8)
+            ram_color_row.addWidget(QLabel("Color:"))
+
+            self._ram_swatch_btn = ColorSwatchButton("Click to pick RAM RGB color")
+            self._ram_swatch_btn.clicked.connect(self._on_pick_color)
+            ram_color_row.addWidget(self._ram_swatch_btn)
+
+            self._hex_edit = QLineEdit()
+            self._hex_edit.setMaxLength(7)
+            self._hex_edit.setFixedWidth(92)
+            self._hex_edit.setPlaceholderText("#RRGGBB")
+            self._hex_edit.editingFinished.connect(self._on_hex_committed)
+            ram_color_row.addWidget(self._hex_edit)
+
+            ram_color_row.addSpacing(8)
+            self._preset_buttons: list[QPushButton] = []
+            for name, pr, pg, pb in PRESET_SWATCHES:
+                btn = QPushButton()
+                btn.setToolTip(f"{name} ({format_hex_color(pr, pg, pb)})")
+                btn.setFixedSize(QSize(24, 24))
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                pm = QPixmap(18, 18)
+                pm.fill(Qt.GlobalColor.transparent)
+                p = QPainter(pm)
+                p.setRenderHint(QPainter.RenderHint.Antialiasing)
+                p.setBrush(QColor(pr, pg, pb))
+                p.setPen(QPen(QColor(255, 255, 255, 95), 1))
+                p.drawEllipse(1, 1, 16, 16)
+                p.end()
+                btn.setIcon(QIcon(pm))
+                btn.setIconSize(QSize(18, 18))
+                btn.setFlat(True)
+                btn.clicked.connect(self._make_preset_handler(pr, pg, pb))
+                ram_color_row.addWidget(btn)
+                self._preset_buttons.append(btn)
+            ram_color_row.addStretch(1)
+            ram_lay.addLayout(ram_color_row)
+
+            # Brightness slider (stays controllable even while Match Motherboard is checked)
+            br_row = QHBoxLayout()
+            br_row.setSpacing(10)
+            br_row.addWidget(QLabel("Brightness:"))
+            self._br_slider = QSlider(Qt.Orientation.Horizontal)
+            self._br_slider.setRange(0, 100)
+            self._br_slider.valueChanged.connect(self._on_brightness_changed)
+            br_row.addWidget(self._br_slider, 1)
+            self._br_lbl = QLabel("80%")
+            self._br_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self._br_lbl.setFixedWidth(44)
+            br_row.addWidget(self._br_lbl)
+            ram_lay.addLayout(br_row)
+
+            ram_btn_row = QHBoxLayout()
+            ram_btn_row.setSpacing(10)
+            self._off_btn = QPushButton("RAM Off")
+            self._off_btn.setMinimumWidth(86)
+            self._off_btn.clicked.connect(self._on_turn_off_clicked)
+            ram_btn_row.addWidget(self._off_btn)
+            ram_btn_row.addStretch(1)
+
+            self._apply_btn = QPushButton("Apply && Save RAM")
+            self._apply_btn.setDefault(True)
+            self._apply_btn.setMinimumWidth(140)
+            self._apply_btn.clicked.connect(self._on_apply_clicked)
+            ram_btn_row.addWidget(self._apply_btn)
+            ram_lay.addLayout(ram_btn_row)
+
+            root.addWidget(ram_box)
+
+            # 3. Startup & Taskbar group (escaped && so Qt displays literal &)
+            startup_box = QGroupBox("Startup && Taskbar")
             startup_lay = QVBoxLayout(startup_box)
-            self._autostart_chk = QCheckBox("Restore saved color / Motherboard sync on login")
+            startup_lay.setSpacing(6)
+            self._autostart_chk = QCheckBox("Restore saved RAM setting / Motherboard sync on login")
             self._autostart_chk.setChecked(is_autostart_enabled())
             self._autostart_chk.toggled.connect(self._on_autostart_toggled)
             startup_lay.addWidget(self._autostart_chk)
@@ -556,45 +590,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             startup_lay.addWidget(self._tray_autostart_chk)
             root.addWidget(startup_box)
 
-            # Divider + feedback status
+            # Feedback footer
             line = QFrame()
             line.setFrameShape(QFrame.Shape.HLine)
             line.setFrameShadow(QFrame.Shadow.Sunken)
             root.addWidget(line)
 
             self._feedback_lbl = QLabel("")
+            self._feedback_lbl.setWordWrap(True)
             self._feedback_lbl.setStyleSheet("font-size: 11px;")
             root.addWidget(self._feedback_lbl)
-
-            # Action buttons
-            btn_row = QHBoxLayout()
-            self._off_btn = QPushButton("Turn Off")
-            self._off_btn.clicked.connect(self._on_turn_off_clicked)
-            btn_row.addWidget(self._off_btn)
-
-            self._sync_now_btn = QPushButton("Match Motherboard")
-            self._sync_now_btn.clicked.connect(self._on_match_mobo_now_clicked)
-            btn_row.addWidget(self._sync_now_btn)
-
-            btn_row.addStretch(1)
-
-            self._apply_btn = QPushButton("Apply & Save")
-            self._apply_btn.setDefault(True)
-            self._apply_btn.clicked.connect(self._on_apply_clicked)
-            btn_row.addWidget(self._apply_btn)
-            root.addLayout(btn_row)
-
-        def _add_slider(self, grid: QGridLayout, row: int, label: str, lo: int, hi: int, suffix: str, cb):
-            grid.addWidget(QLabel(label), row, 0)
-            slider = QSlider(Qt.Orientation.Horizontal)
-            slider.setRange(lo, hi)
-            slider.valueChanged.connect(cb)
-            grid.addWidget(slider, row, 1)
-            val_lbl = QLabel(f"0{suffix}")
-            val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            val_lbl.setFixedWidth(40)
-            grid.addWidget(val_lbl, row, 2)
-            return slider, val_lbl
 
         def _build_tray(self) -> None:
             self._tray = QSystemTrayIcon(self)
@@ -637,7 +642,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             self.activateWindow()
 
         def closeEvent(self, event) -> None:
-            # Close button hides into the taskbar tray so user can reopen anytime
             if QSystemTrayIcon.isSystemTrayAvailable() and self._tray.isVisible():
                 event.ignore()
                 self.hide()
@@ -669,37 +673,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         def _sync_controls_from_state(self) -> None:
             self._syncing_ui = True
             try:
-                self._power_chk.setChecked(self._power_on)
                 self._mobo_chk.setChecked(self._sync_mobo and self._power_on)
-                self._r_slider.setValue(self._red)
-                self._g_slider.setValue(self._green)
-                self._b_slider.setValue(self._blue)
                 self._br_slider.setValue(self._brightness)
-
-                self._r_lbl.setText(str(self._red))
-                self._g_lbl.setText(str(self._green))
-                self._b_lbl.setText(str(self._blue))
                 self._br_lbl.setText(f"{self._brightness}%")
                 self._hex_edit.setText(format_hex_color(self._red, self._green, self._blue))
+                self._ram_swatch_btn.set_rgb(self._red, self._green, self._blue)
 
-                manual_color_ok = self._power_on and not self._sync_mobo and not self._busy
-                for w in (
-                    self._hex_edit,
-                    self._pick_btn,
-                    self._r_slider,
-                    self._g_slider,
-                    self._b_slider,
-                    *self._preset_buttons,
-                ):
+                manual_color_ok = not self._sync_mobo and not self._busy
+                for w in (self._hex_edit, self._ram_swatch_btn, *self._preset_buttons):
                     w.setEnabled(manual_color_ok)
-                # Brightness stays controllable even while matching motherboard color
-                self._br_slider.setEnabled(self._power_on and not self._busy)
+                self._br_slider.setEnabled(not self._busy)
 
                 has_mobo = self._mobo_color is not None
                 mobo_writable = bool(self._mobo_color is not None and self._mobo_color.writable)
                 has_ram = bool(self._groups)
                 self._mobo_chk.setEnabled(has_mobo and not self._busy)
-                self._sync_now_btn.setEnabled(has_ram and has_mobo and not self._busy)
                 self._act_mobo.setEnabled(has_ram and has_mobo and not self._busy)
                 self._apply_btn.setEnabled(has_ram and not self._busy)
                 self._off_btn.setEnabled(has_ram and not self._busy)
@@ -707,21 +695,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 self._refresh_btn.setEnabled(not self._busy)
 
                 self._mobo_hex_edit.setText(format_hex_color(self._mobo_red, self._mobo_green, self._mobo_blue))
+                self._mobo_swatch_btn.set_rgb(self._mobo_red, self._mobo_green, self._mobo_blue)
                 self._mobo_level_combo.setCurrentIndex(max(0, min(4, self._mobo_level - 1)))
-                pm = QPixmap(20, 20)
-                pm.fill(Qt.GlobalColor.transparent)
-                sp = QPainter(pm)
-                sp.setRenderHint(QPainter.RenderHint.Antialiasing)
-                sp.setBrush(QColor(self._mobo_red, self._mobo_green, self._mobo_blue))
-                sp.setPen(QPen(QColor(255, 255, 255, 95), 1))
-                sp.drawRoundedRect(QRectF(1, 1, 18, 18), 4, 4)
-                sp.end()
-                self._mobo_swatch.setPixmap(pm)
 
                 self._mobo_box.setVisible(has_mobo)
                 for mw in (
                     self._mobo_hex_edit,
-                    self._mobo_pick_btn,
+                    self._mobo_swatch_btn,
                     self._mobo_level_combo,
                     self._mobo_flash_chk,
                     self._mobo_off_btn,
@@ -752,16 +732,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             self._busy = busy
             self._sync_controls_from_state()
 
-        def _on_power_toggled(self, checked: bool) -> None:
-            if self._syncing_ui:
-                return
-            self._power_on = checked
-            if not checked:
-                self._sync_mobo = False
-            elif self._brightness == 0:
-                self._brightness = 70
-            self._sync_controls_from_state()
-
         def _on_sync_mobo_toggled(self, checked: bool) -> None:
             if self._syncing_ui:
                 return
@@ -771,14 +741,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 self._red = self._mobo_color.red
                 self._green = self._mobo_color.green
                 self._blue = self._mobo_color.blue
-                if self._brightness == 0:
+                if self._brightness == 0 and not self._mobo_color.is_off:
                     self._brightness = self._mobo_color.brightness_percent
             self._sync_controls_from_state()
 
         def _on_pick_color(self) -> None:
             col = QColorDialog.getColor(QColor(self._red, self._green, self._blue), self, "Choose RAM RGB Color")
             if col.isValid():
+                self._power_on = True
+                self._sync_mobo = False
                 self._red, self._green, self._blue = col.red(), col.green(), col.blue()
+                if self._brightness == 0:
+                    self._brightness = 70
                 self._sync_controls_from_state()
 
         def _on_hex_committed(self) -> None:
@@ -790,21 +764,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 self._sync_controls_from_state()
                 self._feedback_lbl.setText("Invalid hex color — expected #RRGGBB")
                 return
+            self._power_on = True
             self._red, self._green, self._blue = r, g, b
-            self._sync_controls_from_state()
-
-        def _on_rgb_slider_changed(self) -> None:
-            if self._syncing_ui:
-                return
-            self._red = self._r_slider.value()
-            self._green = self._g_slider.value()
-            self._blue = self._b_slider.value()
             self._sync_controls_from_state()
 
         def _on_brightness_changed(self) -> None:
             if self._syncing_ui:
                 return
             self._brightness = self._br_slider.value()
+            if self._brightness > 0:
+                self._power_on = True
             self._sync_controls_from_state()
 
         def _on_autostart_toggled(self, checked: bool) -> None:
@@ -861,10 +830,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if 1 <= mobo_color.brightness_level <= 5:
                         self._mobo_level = mobo_color.brightness_level
                 if self._sync_mobo:
+                    self._power_on = not mobo_color.is_off
                     self._red = mobo_color.red
                     self._green = mobo_color.green
                     self._blue = mobo_color.blue
-                    if self._brightness == 0:
+                    if self._brightness == 0 and not mobo_color.is_off:
                         self._brightness = mobo_color.brightness_percent
             else:
                 self._mobo_info_lbl.setText("No supported MSI Mystic Light controller found")
@@ -881,7 +851,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         if hw_state.is_off
                         else f"{hw_state.mode_name} {format_hex_color(hw_state.red, hw_state.green, hw_state.blue)} @ {hw_state.brightness}%"
                     )
-                    self._hw_label.setText(f"{summary}\nCurrent hardware: {hw_desc}")
+                    self._hw_label.setText(f"{summary}\nCurrent RAM hardware: {hw_desc}")
                 else:
                     self._hw_label.setText(summary)
 
@@ -912,7 +882,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     self._brightness = 0
                 elif self._brightness == 0:
                     self._brightness = mobo.brightness_percent
-                desc = "OFF" if mobo.is_off else f"{mobo.mode_name} {mobo.hex_color} @ {mobo.brightness_percent}%"
+                desc = (
+                    "OFF"
+                    if mobo.is_off
+                    else f"{mobo.mode_name} {mobo.hex_color} @ {mobo.brightness_level}/5 ({mobo.brightness_percent}%)"
+                )
                 self._mobo_info_lbl.setText(f"{mobo.device_name} • Global: {desc}")
 
             if hw_state is not None and self._groups:
@@ -922,13 +896,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if hw_state.is_off
                     else f"{hw_state.mode_name} {format_hex_color(hw_state.red, hw_state.green, hw_state.blue)} @ {hw_state.brightness}%"
                 )
-                self._hw_label.setText(f"{summary}\nCurrent hardware: {hw_desc}")
+                self._hw_label.setText(f"{summary}\nCurrent RAM hardware: {hw_desc}")
 
             self._set_busy(False)
             self._feedback_lbl.setText(msg)
 
         def _on_apply_clicked(self) -> None:
-            if not self._power_on:
+            if not self._power_on or self._brightness == 0:
                 mode = "off"
             elif self._sync_mobo:
                 mode = "sync-mobo"
@@ -947,7 +921,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             elif mode == "sync-mobo":
                 msg = f"Matched motherboard {state.hex_color} @ {state.brightness}% & saved"
             else:
-                msg = f"Applied {state.hex_color} at {state.brightness}% & saved"
+                msg = f"Applied RAM {state.hex_color} @ {state.brightness}% & saved"
             self._start_apply(state, msg=msg)
 
         def _on_turn_off_clicked(self) -> None:
@@ -1027,7 +1001,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             worker.start()
 
         def _on_mobo_apply_done(self, mobo, hw_state, msg: str, error) -> None:
-            # Always uncheck flash save after an apply to prevent accidental extra flash writes
             self._mobo_flash_chk.setChecked(False)
             if error:
                 self._set_busy(False)
@@ -1057,7 +1030,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if hw_state.is_off
                     else f"{hw_state.mode_name} {format_hex_color(hw_state.red, hw_state.green, hw_state.blue)} @ {hw_state.brightness}%"
                 )
-                self._hw_label.setText(f"{summary}\nCurrent hardware: {hw_desc}")
+                self._hw_label.setText(f"{summary}\nCurrent RAM hardware: {hw_desc}")
 
             self._set_busy(False)
             self._feedback_lbl.setText(msg)
@@ -1070,7 +1043,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     win = FuryMainWindow()
 
-    # Start local single-instance activation server
     server = QLocalServer()
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
     if server.listen(sock_name):

@@ -135,11 +135,15 @@ class TestMotherboardSyncAndSafety(unittest.TestCase):
             if i not in allowed_diff:
                 self.assertEqual(updated[i], orig[i], f"Unexpected modification at byte {i}")
 
-        # Explicit save_flash=True sets byte 289 = 0x01
+        # Explicit save_flash=True with MSI_MODE_OFF keeps Global Sync active in Static #000000
         flashed = build_msi_rmw_report_0x50(orig, mode=MSI_MODE_OFF, save_flash=True)
-        self.assertEqual(flashed[GLOBAL_MODE_IDX], MSI_MODE_OFF)
+        self.assertEqual(flashed[GLOBAL_MODE_IDX], MSI_MODE_STATIC)
         self.assertEqual((flashed[GLOBAL_RED_IDX], flashed[GLOBAL_GREEN_IDX], flashed[GLOBAL_BLUE_IDX]), (0, 0, 0))
+        self.assertEqual(flashed[GLOBAL_PARAM_IDX], pack_msi_static_param(1))
         self.assertEqual(flashed[SAVE_FLASH_IDX], 0x01)
+        parsed_off = parse_msi_report_0x50(flashed)
+        self.assertTrue(parsed_off.is_off)
+        self.assertEqual(parsed_off.brightness_level, 0)
 
     def test_write_refused_when_descriptor_not_0x50_290b(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

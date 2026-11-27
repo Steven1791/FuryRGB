@@ -213,12 +213,15 @@ def build_msi_rmw_report_0x50(
 
     buf = bytearray(current_report)
     if mode == MSI_MODE_OFF:
-        buf[GLOBAL_MODE_IDX] = MSI_MODE_OFF
+        # Keep Global Sync active in Static mode with #000000 at min brightness step.
+        # Setting mode=0x00 / param=0x00 releases Global override on B850 boards so
+        # individual JARGB headers stay lit; Static #000000 keeps all synced LEDs dark.
+        buf[GLOBAL_MODE_IDX] = MSI_MODE_STATIC
         buf[GLOBAL_RED_IDX] = 0
         buf[GLOBAL_GREEN_IDX] = 0
         buf[GLOBAL_BLUE_IDX] = 0
         buf[GLOBAL_SUB_IDX] = 0x00
-        buf[GLOBAL_PARAM_IDX] = 0x00
+        buf[GLOBAL_PARAM_IDX] = pack_msi_static_param(1)
     elif mode == MSI_MODE_STATIC:
         r, g, b = validate_rgb(red, green, blue)
         param = pack_msi_static_param(level)
@@ -265,7 +268,7 @@ def parse_msi_report_0x50(
     param = report[offset + 14]
 
     raw_level = (param >> 2) & 0x07
-    if mode_code == MSI_MODE_OFF:
+    if mode_code == MSI_MODE_OFF or (mode_code == MSI_MODE_STATIC and red == 0 and green == 0 and blue == 0):
         brightness_level = 0
         brightness_percent = 0
     else:
