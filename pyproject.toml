@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "furyrgb"
-version = "0.2.0"
+version = "0.3.0"
 description = "Minimal, secure Linux & Bazzite controller for Kingston FURY DDR4/DDR5 RGB RAM"
 readme = "README.md"
 requires-python = ">=3.11"

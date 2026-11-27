@@ -20,9 +20,9 @@ On immutable Linux gaming distros like **Bazzite**, controlling Kingston FURY RA
 - **Static Color, Brightness & True Off**:
   - Color picker, `#RRGGBB` hex input, quick presets, RGB channel sliders, and independent **0–100% brightness** control.
   - Dedicated **Turn Off** mode (`Static #000000` @ `0%` brightness).
-- **Match Motherboard (Read-Only MSI Mystic Light Sync)**:
-  - Optionally reads your MSI Mystic Light (`0db0:0076`, e.g., B850 / B860 / X870 / Z890 boards) Global color strictly **read-only** (`O_RDONLY` + `HIDIOCGFEATURE`) and mirrors it to your RAM.
-  - Brightness remains independently adjustable even while **Match Motherboard** is active.
+- **MSI Mystic Light (`0db0:0076`, 800-Series) Sync & Flash-Safe Control**:
+  - Reads your MSI Mystic Light Global color (`Report 0x50`, 290 bytes) and mirrors it to your RAM while letting you adjust RAM brightness independently.
+  - **Flash-safe motherboard steering** (static color, 5 hardware brightness steps, and Off) using **Read-Modify-Write** + strict HID report descriptor verification. Defaults to **volatile preview (`byte 289 = 0x00`)** with no live RGB sliders to spare controller flash; commits to NVRAM (`0x01`) only when explicitly checked/requested.
 - **Survives Reboots Automatically**:
   - Optional user-level `systemd` service (`furyrgb-restore.service`) re-applies your saved color, Off state, or live motherboard sync automatically on every login.
   - Optional XDG tray autostart (`~/.config/autostart/furyrgb-tray.desktop`) launches the taskbar icon on login.
@@ -36,7 +36,7 @@ On immutable Linux gaming distros like **Bazzite**, controlling Kingston FURY RA
 | --- | --- | --- |
 | **Kingston FURY Beast / Renegade DDR5 RGB** | Full | Tested live on `KF560C40-16` (AMD AM5 B850 / `i2c-piix4` + `spd5118`). Excludes Limited Edition (`0x14`) and v2 (`0x20`) which use a different API. |
 | **Kingston FURY Beast / Beast White DDR4 RGB** | Supported | Standard OpenRGB `0x58 + slot` SMBus protocol. |
-| **MSI Mystic Light (`0db0:0076`)** | Optional read-only sync | Reads Global (`Sync/All`) Report `0x50` without writing to the motherboard. |
+| **MSI Mystic Light (`0db0:0076`, Report `0x50` / 290B)** | Optional sync & flash-safe Global control | Tested on MSI `PRO B850M-P WIFI` (`MS-7E71`). Older 185-byte (`0x52`) boards sharing PID `0x0076` are automatically refused for writes via HID descriptor inspection. |
 
 ## Quick Install (Bazzite / Linux — No Root Needed)
 
@@ -77,9 +77,16 @@ furyrgb set 255,210,150 -b 40
 # Turn RAM LEDs completely off
 furyrgb off
 
-# Read MSI Mystic Light Global color (read-only) and mirror it to RAM
+# Read MSI Mystic Light Global color and mirror it to RAM
 furyrgb sync-mobo
 furyrgb sync-mobo --brightness 35
+
+# Steer MSI Mystic Light (0db0:0076 Report 0x50) Global RGB safely
+furyrgb mobo status
+furyrgb mobo set '#7E2E12' --level 4              # Volatile preview (zero flash wear)
+furyrgb mobo set '#7E2E12' --level 4 --sync-ram   # Preview on motherboard + mirror to RAM
+furyrgb mobo set '#7E2E12' --level 4 --save-flash # Commit permanently to motherboard NVRAM
+furyrgb mobo off                                  # Volatile off (add --save-flash to persist)
 
 # Re-apply your last saved setting (or live motherboard color in sync-mobo mode)
 furyrgb restore
@@ -116,7 +123,7 @@ Directly writing to SMBus/I2C hardware should be conservative and hardened:
 - **Two-Stage Hardware Verification**:
   1. Read-only sysfs SPD EEPROM check verifies Kingston JEDEC manufacturer ID, DDR4/DDR5 generation, and an explicit allowlist of supported FURY RGB variants/models.
   2. SMBus `"FURY"` signature & model register check runs before any lighting write, with transfer frames always closed in `try/finally`.
-- **Read-Only Motherboard Sync**: MSI Mystic Light `/dev/hidraw*` is opened strictly `O_RDONLY | O_NOFOLLOW | O_CLOEXEC` and only queried with `HIDIOCGFEATURE` — FuryRGB never writes to motherboard flash or HID registers.
+- **Flash-Safe Motherboard Control (`0db0:0076` Report `0x50`)**: Parses the kernel HID report descriptor before allowing writes to verify Feature Report `0x50` has exact length 290 bytes (refusing older 185-byte boards), verifies `/dev/hidraw<N>` `major:minor` against sysfs, uses **Read-Modify-Write** (preserving all board-specific zone bytes), defaults to volatile writes (`byte 289 = 0x00`, zero flash wear), and only commits to NVRAM (`0x01`) on explicit user opt-in.
 - **Process Locking**: Exclusive `fcntl.flock` prevents concurrent CLI/GUI calls from interleaving SMBus transactions.
 - **Hardened Config Storage**: Atomically written to `~/.config/furyrgb/config.json` (`0700` dir, `0600` file, `O_NOFOLLOW`, 8 KiB max size, strict type/range validation).
 

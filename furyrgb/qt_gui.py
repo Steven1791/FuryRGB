@@ -29,7 +29,13 @@ from .config import (
 )
 from .controller import FuryController, HardwareState
 from .detect import FuryDeviceGroup, detect_fury_devices
-from .motherboard import MotherboardColor, MotherboardReadError, read_motherboard_color
+from .motherboard import (
+    MotherboardColor,
+    MotherboardReadError,
+    read_motherboard_color,
+    set_motherboard_static,
+    turn_off_motherboard,
+)
 from .protocol import format_hex_color, parse_hex_color
 
 PRESET_SWATCHES: tuple[tuple[str, int, int, int], ...] = (
@@ -59,6 +65,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         QApplication,
         QCheckBox,
         QColorDialog,
+        QComboBox,
         QFrame,
         QGridLayout,
         QGroupBox,
@@ -285,12 +292,73 @@ def main(argv: Sequence[str] | None = None) -> int:
             except Exception as exc:
                 self.finished_signal.emit(None, None, "", str(exc))
 
+    class MoboApplyWorker(QThread):
+        finished_signal = Signal(object, object, str, object)
+
+        def __init__(
+            self,
+            *,
+            turn_off: bool,
+            red: int,
+            green: int,
+            blue: int,
+            level: int,
+            save_flash: bool,
+            sync_ram_groups: list[FuryDeviceGroup],
+            ram_brightness: int,
+        ) -> None:
+            super().__init__()
+            self._turn_off = turn_off
+            self._red, self._green, self._blue = red, green, blue
+            self._level = level
+            self._save_flash = save_flash
+            self._sync_ram_groups = sync_ram_groups
+            self._ram_brightness = ram_brightness
+
+        def run(self) -> None:
+            try:
+                if self._turn_off:
+                    mobo = turn_off_motherboard(save_flash=self._save_flash)
+                    mode_desc = "OFF"
+                else:
+                    mobo = set_motherboard_static(
+                        self._red,
+                        self._green,
+                        self._blue,
+                        self._level,
+                        save_flash=self._save_flash,
+                    )
+                    mode_desc = f"{mobo.hex_color} @ {mobo.brightness_level}/5"
+
+                hw: HardwareState | None = None
+                if self._sync_ram_groups:
+                    ram_br = 0 if mobo.is_off else (self._ram_brightness if self._ram_brightness > 0 else mobo.brightness_percent)
+                    ram_state = LightingState(
+                        mode="sync-mobo",
+                        red=mobo.red,
+                        green=mobo.green,
+                        blue=mobo.blue,
+                        brightness=ram_br,
+                        mobo_zone="all",
+                    )
+                    for group in self._sync_ram_groups:
+                        FuryController(group).apply_state(ram_state)
+                    save_config(ram_state)
+                    hw = FuryController(self._sync_ram_groups[0]).read_state()
+
+                persist_tag = "saved to flash" if self._save_flash else "volatile preview"
+                sync_tag = " + RAM synced" if self._sync_ram_groups else ""
+                msg = f"Motherboard: {mode_desc} ({persist_tag}){sync_tag}"
+                self.finished_signal.emit(mobo, hw, msg, None)
+            except Exception as exc:
+                self.finished_signal.emit(None, None, "", str(exc))
+
     class FuryMainWindow(QMainWindow):
         def __init__(self) -> None:
             super().__init__()
             self.setWindowTitle("FuryRGB")
-            self.setMinimumWidth(420)
-            self.resize(450, 620)
+            self.setMinimumWidth(430)
+            self.resize(460, 740)
 
             self._groups: list[FuryDeviceGroup] = []
             self._mobo_color: MotherboardColor | None = None
@@ -306,6 +374,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             self._blue = saved.blue if saved else 18
             self._brightness = saved.brightness if saved else 80
 
+            self._mobo_red = 126
+            self._mobo_green = 46
+            self._mobo_blue = 18
+            self._mobo_level = 4
+
             self._build_ui()
             self._build_tray()
             self._sync_controls_from_state()
@@ -320,7 +393,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             # Clear system & hardware compatibility header
             compat_lbl = QLabel(
-                "For Bazzite & Linux  •  Kingston FURY Beast / Renegade DDR4 & DDR5 RGB  •  Optional MSI Mystic Light sync"
+                "For Bazzite & Linux  •  Kingston FURY Beast / Renegade DDR4 & DDR5 RGB  •  MSI 0db0:0076 (Report 0x50) Motherboard"
             )
             compat_lbl.setWordWrap(True)
             compat_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -414,6 +487,60 @@ def main(argv: Sequence[str] | None = None) -> int:
             light_lay.addLayout(grid)
 
             root.addWidget(light_box)
+
+            # Flash-safe Motherboard Control Group (MSI 0db0:0076 Report 0x50 only; no RGB sliders)
+            self._mobo_box = QGroupBox("Motherboard (MSI 800-Series • Flash-Safe)")
+            mobo_lay = QVBoxLayout(self._mobo_box)
+            mobo_lay.setSpacing(8)
+
+            mobo_color_row = QHBoxLayout()
+            mobo_color_row.addWidget(QLabel("Color:"))
+            self._mobo_swatch = QLabel()
+            self._mobo_swatch.setFixedSize(22, 22)
+            mobo_color_row.addWidget(self._mobo_swatch)
+
+            self._mobo_hex_edit = QLineEdit()
+            self._mobo_hex_edit.setMaxLength(7)
+            self._mobo_hex_edit.setFixedWidth(92)
+            self._mobo_hex_edit.setPlaceholderText("#RRGGBB")
+            self._mobo_hex_edit.editingFinished.connect(self._on_mobo_hex_committed)
+            mobo_color_row.addWidget(self._mobo_hex_edit)
+
+            self._mobo_pick_btn = QPushButton("Pick Color…")
+            self._mobo_pick_btn.clicked.connect(self._on_mobo_pick_color)
+            mobo_color_row.addWidget(self._mobo_pick_btn)
+
+            mobo_color_row.addSpacing(8)
+            mobo_color_row.addWidget(QLabel("Level:"))
+            self._mobo_level_combo = QComboBox()
+            for lv in range(1, 6):
+                self._mobo_level_combo.addItem(f"{lv}/5 ({lv * 20}%)", lv)
+            self._mobo_level_combo.setCurrentIndex(3)
+            self._mobo_level_combo.currentIndexChanged.connect(self._on_mobo_level_changed)
+            mobo_color_row.addWidget(self._mobo_level_combo)
+            mobo_color_row.addStretch(1)
+            mobo_lay.addLayout(mobo_color_row)
+
+            mobo_footer_row = QHBoxLayout()
+            self._mobo_flash_chk = QCheckBox("Save to Motherboard Flash")
+            self._mobo_flash_chk.setChecked(False)
+            self._mobo_flash_chk.setToolTip(
+                "Unchecked = temporary preview until power-off (zero flash wear).\n"
+                "Check only when ready to persist permanently to motherboard NVRAM."
+            )
+            mobo_footer_row.addWidget(self._mobo_flash_chk)
+            mobo_footer_row.addStretch(1)
+
+            self._mobo_off_btn = QPushButton("Mobo Off")
+            self._mobo_off_btn.clicked.connect(self._on_mobo_off_clicked)
+            mobo_footer_row.addWidget(self._mobo_off_btn)
+
+            self._mobo_apply_btn = QPushButton("Apply to Mobo")
+            self._mobo_apply_btn.clicked.connect(self._on_mobo_apply_clicked)
+            mobo_footer_row.addWidget(self._mobo_apply_btn)
+            mobo_lay.addLayout(mobo_footer_row)
+
+            root.addWidget(self._mobo_box)
 
             # Startup / Persistence group
             startup_box = QGroupBox("Startup & Taskbar")
@@ -569,6 +696,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 self._br_slider.setEnabled(self._power_on and not self._busy)
 
                 has_mobo = self._mobo_color is not None
+                mobo_writable = bool(self._mobo_color is not None and self._mobo_color.writable)
                 has_ram = bool(self._groups)
                 self._mobo_chk.setEnabled(has_mobo and not self._busy)
                 self._sync_now_btn.setEnabled(has_ram and has_mobo and not self._busy)
@@ -577,6 +705,29 @@ def main(argv: Sequence[str] | None = None) -> int:
                 self._off_btn.setEnabled(has_ram and not self._busy)
                 self._act_off.setEnabled(has_ram and not self._busy)
                 self._refresh_btn.setEnabled(not self._busy)
+
+                self._mobo_hex_edit.setText(format_hex_color(self._mobo_red, self._mobo_green, self._mobo_blue))
+                self._mobo_level_combo.setCurrentIndex(max(0, min(4, self._mobo_level - 1)))
+                pm = QPixmap(20, 20)
+                pm.fill(Qt.GlobalColor.transparent)
+                sp = QPainter(pm)
+                sp.setRenderHint(QPainter.RenderHint.Antialiasing)
+                sp.setBrush(QColor(self._mobo_red, self._mobo_green, self._mobo_blue))
+                sp.setPen(QPen(QColor(255, 255, 255, 95), 1))
+                sp.drawRoundedRect(QRectF(1, 1, 18, 18), 4, 4)
+                sp.end()
+                self._mobo_swatch.setPixmap(pm)
+
+                self._mobo_box.setVisible(has_mobo)
+                for mw in (
+                    self._mobo_hex_edit,
+                    self._mobo_pick_btn,
+                    self._mobo_level_combo,
+                    self._mobo_flash_chk,
+                    self._mobo_off_btn,
+                    self._mobo_apply_btn,
+                ):
+                    mw.setEnabled(mobo_writable and not self._busy)
             finally:
                 self._syncing_ui = False
 
@@ -702,9 +853,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 desc = (
                     "OFF"
                     if mobo_color.is_off
-                    else f"{mobo_color.mode_name} {mobo_color.hex_color} @ {mobo_color.brightness_percent}%"
+                    else f"{mobo_color.mode_name} {mobo_color.hex_color} @ {mobo_color.brightness_level}/5 ({mobo_color.brightness_percent}%)"
                 )
                 self._mobo_info_lbl.setText(f"{mobo_color.device_name} • Global: {desc}")
+                if not mobo_color.is_off:
+                    self._mobo_red, self._mobo_green, self._mobo_blue = mobo_color.red, mobo_color.green, mobo_color.blue
+                    if 1 <= mobo_color.brightness_level <= 5:
+                        self._mobo_level = mobo_color.brightness_level
                 if self._sync_mobo:
                     self._red = mobo_color.red
                     self._green = mobo_color.green
@@ -818,6 +973,100 @@ def main(argv: Sequence[str] | None = None) -> int:
                 mobo_zone="all",
             )
             self._start_apply(hint, read_mobo_fresh=True)
+
+        def _on_mobo_pick_color(self) -> None:
+            col = QColorDialog.getColor(
+                QColor(self._mobo_red, self._mobo_green, self._mobo_blue),
+                self,
+                "Choose Motherboard RGB Color",
+            )
+            if col.isValid():
+                self._mobo_red, self._mobo_green, self._mobo_blue = col.red(), col.green(), col.blue()
+                self._sync_controls_from_state()
+
+        def _on_mobo_hex_committed(self) -> None:
+            if self._syncing_ui:
+                return
+            try:
+                r, g, b = parse_hex_color(self._mobo_hex_edit.text())
+            except ValueError:
+                self._sync_controls_from_state()
+                self._feedback_lbl.setText("Invalid motherboard hex color — expected #RRGGBB")
+                return
+            self._mobo_red, self._mobo_green, self._mobo_blue = r, g, b
+            self._sync_controls_from_state()
+
+        def _on_mobo_level_changed(self, _idx: int) -> None:
+            if self._syncing_ui:
+                return
+            lv = self._mobo_level_combo.currentData()
+            if isinstance(lv, int) and 1 <= lv <= 5:
+                self._mobo_level = lv
+
+        def _start_mobo_apply(self, *, turn_off: bool) -> None:
+            if self._busy or self._mobo_color is None or not self._mobo_color.writable:
+                return
+            save_flash = self._mobo_flash_chk.isChecked()
+            sync_groups = list(self._groups) if (self._sync_mobo and self._groups) else []
+            self._set_busy(True)
+            self._feedback_lbl.setText(
+                "Writing to motherboard flash…" if save_flash else "Applying volatile preview to motherboard…"
+            )
+            worker = MoboApplyWorker(
+                turn_off=turn_off,
+                red=self._mobo_red,
+                green=self._mobo_green,
+                blue=self._mobo_blue,
+                level=self._mobo_level,
+                save_flash=save_flash,
+                sync_ram_groups=sync_groups,
+                ram_brightness=self._brightness,
+            )
+            self._active_worker = worker
+            worker.finished_signal.connect(self._on_mobo_apply_done)
+            worker.start()
+
+        def _on_mobo_apply_done(self, mobo, hw_state, msg: str, error) -> None:
+            # Always uncheck flash save after an apply to prevent accidental extra flash writes
+            self._mobo_flash_chk.setChecked(False)
+            if error:
+                self._set_busy(False)
+                self._feedback_lbl.setText(f"Motherboard write failed: {error}")
+                return
+
+            if mobo is not None:
+                self._mobo_color = mobo
+                desc = (
+                    "OFF"
+                    if mobo.is_off
+                    else f"{mobo.mode_name} {mobo.hex_color} @ {mobo.brightness_level}/5 ({mobo.brightness_percent}%)"
+                )
+                self._mobo_info_lbl.setText(f"{mobo.device_name} • Global: {desc}")
+                if not mobo.is_off:
+                    self._mobo_red, self._mobo_green, self._mobo_blue = mobo.red, mobo.green, mobo.blue
+                    if 1 <= mobo.brightness_level <= 5:
+                        self._mobo_level = mobo.brightness_level
+                if self._sync_mobo:
+                    self._power_on = not mobo.is_off
+                    self._red, self._green, self._blue = mobo.red, mobo.green, mobo.blue
+
+            if hw_state is not None and self._groups:
+                summary = " | ".join(g.summary() for g in self._groups)
+                hw_desc = (
+                    "OFF"
+                    if hw_state.is_off
+                    else f"{hw_state.mode_name} {format_hex_color(hw_state.red, hw_state.green, hw_state.blue)} @ {hw_state.brightness}%"
+                )
+                self._hw_label.setText(f"{summary}\nCurrent hardware: {hw_desc}")
+
+            self._set_busy(False)
+            self._feedback_lbl.setText(msg)
+
+        def _on_mobo_apply_clicked(self) -> None:
+            self._start_mobo_apply(turn_off=False)
+
+        def _on_mobo_off_clicked(self) -> None:
+            self._start_mobo_apply(turn_off=True)
 
     win = FuryMainWindow()
 

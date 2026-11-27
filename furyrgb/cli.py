@@ -18,7 +18,15 @@ from .config import (
 )
 from .controller import FuryController
 from .detect import FuryDeviceGroup, detect_fury_devices
-from .motherboard import ZONE_SLOTS, MotherboardReadError, read_motherboard_color
+from .motherboard import (
+    ZONE_SLOTS,
+    MotherboardReadError,
+    MotherboardWriteError,
+    read_motherboard_color,
+    set_motherboard_static,
+    turn_off_motherboard,
+    validate_mobo_level,
+)
 from .protocol import format_hex_color, parse_hex_color, validate_brightness, validate_rgb
 from .smbus import SMBusError
 
@@ -64,8 +72,9 @@ def cmd_status(_args: argparse.Namespace) -> int:
 
     try:
         mobo = read_motherboard_color(zone="all")
-        mobo_desc = "OFF" if mobo.is_off else f"{mobo.mode_name} {mobo.hex_color} @ {mobo.brightness_percent}%"
-        print(f"Motherboard  : {mobo.device_name} ({mobo.hidraw_path}) Global = {mobo_desc}")
+        mobo_desc = "OFF" if mobo.is_off else f"{mobo.mode_name} {mobo.hex_color} @ {mobo.brightness_level}/5 ({mobo.brightness_percent}%)"
+        rw_note = "R/W verified (0x50/290B)" if mobo.writable else "read-only"
+        print(f"Motherboard  : {mobo.device_name} ({mobo.hidraw_path}, {rw_note}) Global = {mobo_desc}")
     except MotherboardReadError:
         print("Motherboard  : not detected")
 
@@ -208,6 +217,58 @@ def cmd_restore(_args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mobo(args: argparse.Namespace) -> int:
+    if args.mobo_cmd == "status":
+        mobo = read_motherboard_color(zone="all")
+        desc = "OFF" if mobo.is_off else f"{mobo.mode_name} {mobo.hex_color} @ {mobo.brightness_level}/5 ({mobo.brightness_percent}%)"
+        rw_note = "verified writable (0x50/290B)" if mobo.writable else "read-only (descriptor not 0x50/290B)"
+        print(f"Motherboard: {mobo.device_name} ({mobo.hidraw_path})")
+        print(f"  Write guard: {rw_note}")
+        print(f"  Global     : {desc}")
+        return 0
+
+    if args.mobo_cmd == "set":
+        r, g, b = _parse_color_arg(args.color)
+        level = validate_mobo_level(args.level)
+        result = set_motherboard_static(r, g, b, level, save_flash=args.save_flash)
+        persist_str = "saved to flash" if args.save_flash else "volatile preview (no flash write)"
+        print(
+            f"Motherboard Global set to {result.hex_color} @ {result.brightness_level}/5 "
+            f"({result.brightness_percent}%) [{persist_str}]."
+        )
+    elif args.mobo_cmd == "off":
+        turn_off_motherboard(save_flash=args.save_flash)
+        persist_str = "saved to flash" if args.save_flash else "volatile preview (no flash write)"
+        print(f"Motherboard Global turned OFF [{persist_str}].")
+    else:
+        raise ValueError(f"Unknown mobo command: {args.mobo_cmd}")
+
+    if args.sync_ram:
+        saved = load_config()
+        groups = _require_devices()
+        mobo_now = read_motherboard_color(zone="all")
+        ram_brightness = (
+            0
+            if mobo_now.is_off
+            else (saved.brightness if (saved is not None and saved.brightness > 0) else mobo_now.brightness_percent)
+        )
+        ram_state = LightingState(
+            mode="sync-mobo",
+            red=mobo_now.red,
+            green=mobo_now.green,
+            blue=mobo_now.blue,
+            brightness=ram_brightness,
+            mobo_zone="all",
+        )
+        for group in groups:
+            FuryController(group).apply_state(ram_state)
+        save_config(ram_state)
+        print(
+            f"Synced RAM: {'OFF' if (mobo_now.is_off or ram_brightness == 0) else f'{mobo_now.hex_color} @ {ram_brightness}%'}."
+        )
+    return 0
+
+
 def cmd_autostart(args: argparse.Namespace) -> int:
     if args.action == "status":
         print("enabled" if is_autostart_enabled() else "disabled")
@@ -290,6 +351,50 @@ def build_parser() -> argparse.ArgumentParser:
     p_restore = sub.add_parser("restore", help="Re-apply the last saved RGB/OFF/Match-Motherboard setting")
     p_restore.set_defaults(func=cmd_restore)
 
+    p_mobo = sub.add_parser(
+        "mobo",
+        help="Control MSI Mystic Light (0db0:0076, Report 0x50) Global RGB (volatile by default)",
+    )
+    mobo_sub = p_mobo.add_subparsers(dest="mobo_cmd", required=True)
+
+    p_mobo_status = mobo_sub.add_parser("status", help="Show MSI Mystic Light Global state and write-guard status")
+    p_mobo_status.set_defaults(func=cmd_mobo)
+
+    p_mobo_set = mobo_sub.add_parser("set", help="Set MSI Mystic Light Global static color")
+    p_mobo_set.add_argument("color", help="Color as #RRGGBB, RRGGBB, or R,G,B")
+    p_mobo_set.add_argument(
+        "-l",
+        "--level",
+        type=int,
+        default=4,
+        choices=(1, 2, 3, 4, 5),
+        help="Hardware brightness step 1..5 (20%%..100%%, default: 4)",
+    )
+    p_mobo_set.add_argument(
+        "--save-flash",
+        action="store_true",
+        help="Commit to motherboard NVRAM flash (persists across power-off; omit for volatile preview)",
+    )
+    p_mobo_set.add_argument(
+        "--sync-ram",
+        action="store_true",
+        help="Also mirror the new motherboard color to your Fury RAM sticks",
+    )
+    p_mobo_set.set_defaults(func=cmd_mobo)
+
+    p_mobo_off = mobo_sub.add_parser("off", help="Turn MSI Mystic Light Global LEDs off")
+    p_mobo_off.add_argument(
+        "--save-flash",
+        action="store_true",
+        help="Commit OFF to motherboard NVRAM flash (omit for volatile preview)",
+    )
+    p_mobo_off.add_argument(
+        "--sync-ram",
+        action="store_true",
+        help="Also turn Fury RAM LEDs off in sync-mobo mode",
+    )
+    p_mobo_off.set_defaults(func=cmd_mobo)
+
     p_auto = sub.add_parser("autostart", help="Manage systemd user service to restore color on login")
     p_auto.add_argument("action", choices=("enable", "disable", "status"))
     p_auto.set_defaults(func=cmd_autostart)
@@ -309,6 +414,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     try:
         return int(args.func(args))
-    except (ValueError, RuntimeError, SMBusError, MotherboardReadError) as exc:
+    except (ValueError, RuntimeError, SMBusError, MotherboardReadError, MotherboardWriteError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
