@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FuryRGB
+GenericName=RAM RGB Controller
+Comment=Simple, secure controller for Kingston FURY DDR4/DDR5 RGB RAM
+Exec=%h/.local/bin/furyrgb-gui
+Icon=furyrgb
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=RAM;RGB;Kingston;Fury;LED;SMBus;
+StartupWMClass=furyrgb

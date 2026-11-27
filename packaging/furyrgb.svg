@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="rgbBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ff3b30"/>
+      <stop offset="50%" stop-color="#ff9500"/>
+      <stop offset="100%" stop-color="#00c7ff"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2b2f38"/>
+      <stop offset="100%" stop-color="#181b21"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="24" fill="#121419"/>
+  <!-- Top RGB light diffuser -->
+  <rect x="20" y="34" width="88" height="14" rx="7" fill="url(#rgbBar)"/>
+  <!-- Heatsink body -->
+  <rect x="20" y="50" width="88" height="40" rx="6" fill="url(#body)" stroke="#3b4252" stroke-width="2"/>
+  <rect x="30" y="62" width="68" height="6" rx="3" fill="#4c566a"/>
+  <rect x="40" y="74" width="48" height="4" rx="2" fill="#3b4252"/>
+  <!-- Gold DIMM contacts -->
+  <g fill="#d8a93e">
+    <rect x="26" y="90" width="6" height="9" rx="1"/>
+    <rect x="35" y="90" width="6" height="9" rx="1"/>
+    <rect x="44" y="90" width="6" height="9" rx="1"/>
+    <rect x="53" y="90" width="6" height="9" rx="1"/>
+    <rect x="69" y="90" width="6" height="9" rx="1"/>
+    <rect x="78" y="90" width="6" height="9" rx="1"/>
+    <rect x="87" y="90" width="6" height="9" rx="1"/>
+    <rect x="96" y="90" width="6" height="9" rx="1"/>
+  </g>
+</svg>

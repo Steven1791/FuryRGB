@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "furyrgb"
+version = "0.2.0"
+description = "Minimal, secure Linux & Bazzite controller for Kingston FURY DDR4/DDR5 RGB RAM"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Steven1791" }]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Steven1791/FuryRGB"
+Repository = "https://github.com/Steven1791/FuryRGB"
+Issues = "https://github.com/Steven1791/FuryRGB/issues"
+
+[project.scripts]
+furyrgb = "furyrgb.cli:main"
+furyrgb-gui = "furyrgb.gui:main"
+
+[tool.setuptools.packages.find]
+include = ["furyrgb*"]
