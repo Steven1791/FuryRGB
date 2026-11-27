@@ -376,8 +376,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         def __init__(self) -> None:
             super().__init__()
             self.setWindowTitle("FuryRGB")
-            self.setMinimumSize(540, 560)
-            self.resize(560, 610)
+            self.setMinimumSize(675, 700)
+            self.resize(700, 763)
 
             self._groups: list[FuryDeviceGroup] = []
             self._mobo_color: MotherboardColor | None = None

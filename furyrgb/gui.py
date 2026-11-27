@@ -87,8 +87,8 @@ def main() -> int:
     class FuryWindow(Adw.ApplicationWindow):
         def __init__(self, app: Adw.Application) -> None:
             super().__init__(application=app, title="FuryRGB")
-            self.set_default_size(460, 720)
-            self.set_size_request(380, 580)
+            self.set_default_size(575, 900)
+            self.set_size_request(475, 725)
 
             self._groups: list[FuryDeviceGroup] = []
             self._mobo_color: MotherboardColor | None = None
@@ -123,7 +123,7 @@ def main() -> int:
             scrolled = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
             toolbar_view.set_content(scrolled)
 
-            clamp = Adw.Clamp(maximum_size=520, margin_top=14, margin_bottom=18, margin_start=16, margin_end=16)
+            clamp = Adw.Clamp(maximum_size=650, margin_top=14, margin_bottom=18, margin_start=16, margin_end=16)
             scrolled.set_child(clamp)
 
             root_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
