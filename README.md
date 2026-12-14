@@ -20,6 +20,11 @@ On immutable Linux gaming distros like **Bazzite**, controlling Kingston FURY RA
 - **Static Color, Brightness & True Off**:
   - Color picker, `#RRGGBB` hex input, quick presets, RGB channel sliders, and independent **0–100% brightness** control.
   - Dedicated **Turn Off** mode (`Static #000000` @ `0%` brightness).
+- **Mini 2D Light Map Editor & Spatial Animations (`XMAS`, `GTA 6`, `Rainbow`, `Rainbow H`, `Comet`, `Fire`, `Aurora`, `Ripple`)**:
+  - Interactive 2D PC-case canvas (`Animations & 2D Map` tab) for mapping every Kingston FURY RAM LED (`FURY_MODE_DIRECT`, 12 LEDs/DDR5 stick) and MSI Mystic Light ARGB header LED (`Report 0x51`, 727-byte transient direct frames — zero flash wear).
+  - **Pulse to Locate**: select any individual light (or step with `Prev`/`Next` or `Auto-pulse`) and pulse it gently on your physical PC hardware to see exactly where it sits.
+  - **Move Up / Down / Left / Right**: nudge individual LEDs or whole channels using D-Pad buttons, Arrow keys / `WASD`, or drag-and-drop, plus one-click **Col / Row / Ring / Flip** channel helpers and per-header LED count sizing (`~/.config/furyrgb/layout.json`).
+  - **8 2D Spatial Effects**: **XMAS** (holiday garland & falling snow), **GTA 6** (Vice City sunset & neon rainbow wave), **Rainbow** (diagonal 2D spectrum wave), **Rainbow H** (horizontal left-to-right rainbow wave), **Comet** (shooting stars with glowing tails), **Fire** (rising flames & embers), **Aurora** (Northern Lights ribbons), and **Ripple** (expanding concentric color waves).
 - **MSI Mystic Light (`0db0:0076`, 800-Series) Sync & Flash-Safe Control**:
   - Reads your MSI Mystic Light Global color (`Report 0x50`, 290 bytes) and mirrors it to your RAM while letting you adjust RAM brightness independently.
   - **Flash-safe motherboard steering** (static color, 5 hardware brightness steps, and Off) using **Read-Modify-Write** + strict HID report descriptor verification. Defaults to **volatile preview (`byte 289 = 0x00`)** with no live RGB sliders to spare controller flash; commits to NVRAM (`0x01`) only when explicitly checked/requested.
@@ -95,6 +100,21 @@ furyrgb restore
 furyrgb autostart enable
 furyrgb autostart disable
 furyrgb autostart status
+
+# Run 2D spatial animations (uses your saved 2D layout from ~/.config/furyrgb/layout.json)
+furyrgb animate xmas --speed 1.0 --brightness 80
+furyrgb animate gta6 --speed 1.0 --brightness 85
+furyrgb animate rainbow --speed 1.0 --brightness 85
+furyrgb animate rainbow-h --speed 1.0 --brightness 85
+furyrgb animate comet --speed 1.0 --brightness 85
+furyrgb animate fire --speed 1.0 --brightness 85
+furyrgb animate aurora --speed 1.0 --brightness 85
+furyrgb animate ripple --speed 1.0 --brightness 85
+
+# Pulse a specific light ID or channel to locate it physically
+furyrgb layout
+furyrgb pulse ram:0x60:0 --duration 5
+furyrgb pulse mobo:jargb1:3 --duration 5
 
 # Launch GUI (or start minimized in the taskbar tray)
 furyrgb gui

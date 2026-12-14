@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+from .animations import ANIMATION_NAMES, ANIMATION_SHORT_LABELS
 from .config import (
     LightingState,
     disable_autostart,
@@ -38,6 +39,7 @@ from .motherboard import (
     turn_off_motherboard,
 )
 from .protocol import format_hex_color, parse_hex_color
+from .qt_editor import build_qt_animation_editor_tab
 
 PRESET_SWATCHES: tuple[tuple[str, int, int, int], ...] = (
     ("Warm White", 255, 210, 150),
@@ -77,6 +79,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         QPushButton,
         QSlider,
         QSystemTrayIcon,
+        QTabWidget,
         QVBoxLayout,
         QWidget,
     )
@@ -376,8 +379,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         def __init__(self) -> None:
             super().__init__()
             self.setWindowTitle("FuryRGB")
-            self.setMinimumSize(675, 700)
-            self.resize(700, 763)
+            self.setMinimumSize(820, 780)
+            self.resize(1058, 1012)
 
             self._groups: list[FuryDeviceGroup] = []
             self._mobo_color: MotherboardColor | None = None
@@ -392,6 +395,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             self._green = saved.green if saved else 46
             self._blue = saved.blue if saved else 18
             self._brightness = saved.brightness if saved else 80
+            self._pending_startup_animation: str | None = (
+                saved.animation_name
+                if (saved is not None and saved.mode == "animate" and saved.animation_name in ANIMATION_NAMES)
+                else None
+            )
+            self._active_animation: str | None = None
 
             self._mobo_red = 126
             self._mobo_green = 46
@@ -412,18 +421,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             # System & hardware compatibility header
             compat_lbl = QLabel(
-                "For Bazzite & Linux  •  Kingston FURY Beast / Renegade DDR4 & DDR5 RGB  •  MSI 0db0:0076 (Report 0x50) Motherboard"
+                "For Bazzite & Linux  •  Kingston FURY Beast / Renegade DDR4 & DDR5 RGB  •  MSI 0db0:0076 (Report 0x50/0x51) Motherboard"
             )
             compat_lbl.setWordWrap(True)
             compat_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             compat_lbl.setStyleSheet("color: palette(placeholder-text); font-size: 11px;")
             root.addWidget(compat_lbl)
 
-            # Live RAM preview
-            self._preview = RamPreviewWidget()
-            root.addWidget(self._preview)
-
-            # Hardware status + Refresh row
+            # Hardware status + Refresh row (shared across tabs)
             status_row = QHBoxLayout()
             self._hw_label = QLabel("Detecting Kingston FURY RAM & Motherboard…")
             self._hw_label.setWordWrap(True)
@@ -435,6 +440,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             self._refresh_btn.clicked.connect(self._detect_async)
             status_row.addWidget(self._refresh_btn)
             root.addLayout(status_row)
+
+            # Main tab container: Static & Sync | Animations & 2D Editor
+            self._tabs = QTabWidget()
+            root.addWidget(self._tabs, 1)
+
+            static_tab = QWidget()
+            static_root = QVBoxLayout(static_tab)
+            static_root.setContentsMargins(10, 10, 10, 10)
+            static_root.setSpacing(12)
+
+            # Live RAM preview
+            self._preview = RamPreviewWidget()
+            static_root.addWidget(self._preview)
 
             # 1. Motherboard section (MSI 0db0:0076 Report 0x50 — flash-safe, no RGB sliders)
             self._mobo_box = QGroupBox("Motherboard (MSI 800-Series • Flash-Safe)")
@@ -494,7 +512,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             mobo_row2.addWidget(self._mobo_apply_btn)
             mobo_lay.addLayout(mobo_row2)
 
-            root.addWidget(self._mobo_box)
+            static_root.addWidget(self._mobo_box)
 
             # 2. Kingston FURY RAM section (simplified: click swatch for picker + presets + brightness)
             ram_box = QGroupBox("Kingston FURY RAM")
@@ -573,7 +591,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             ram_btn_row.addWidget(self._apply_btn)
             ram_lay.addLayout(ram_btn_row)
 
-            root.addWidget(ram_box)
+            static_root.addWidget(ram_box)
 
             # 3. Startup & Taskbar group (escaped && so Qt displays literal &)
             startup_box = QGroupBox("Startup && Taskbar")
@@ -588,24 +606,85 @@ def main(argv: Sequence[str] | None = None) -> int:
             self._tray_autostart_chk.setChecked(is_tray_autostart_enabled())
             self._tray_autostart_chk.toggled.connect(self._on_tray_autostart_toggled)
             startup_lay.addWidget(self._tray_autostart_chk)
-            root.addWidget(startup_box)
+            static_root.addWidget(startup_box)
+            static_root.addStretch(1)
 
-            # Feedback footer
+            self._tabs.addTab(static_tab, "Static && Sync")
+
+            # Tab 2: Animations & Mini 2D LED Layout Editor
+            self._anim_tab = build_qt_animation_editor_tab(
+                on_feedback=self._set_feedback_text,
+                on_restore_static=self._restore_ram_after_animation,
+                on_animation_started=self._on_animation_started,
+            )
+            self._tabs.addTab(self._anim_tab, "Animations && 2D Map")
+
+            # Feedback footer + Quit button
             line = QFrame()
             line.setFrameShape(QFrame.Shape.HLine)
             line.setFrameShadow(QFrame.Shadow.Sunken)
             root.addWidget(line)
 
+            footer_row = QHBoxLayout()
             self._feedback_lbl = QLabel("")
             self._feedback_lbl.setWordWrap(True)
             self._feedback_lbl.setStyleSheet("font-size: 11px;")
-            root.addWidget(self._feedback_lbl)
+            footer_row.addWidget(self._feedback_lbl, 1)
+
+            self._quit_btn = QPushButton("Quit")
+            self._quit_btn.setMinimumWidth(68)
+            self._quit_btn.setToolTip("Quit FuryRGB completely (including system tray)")
+            self._quit_btn.clicked.connect(self._quit_app)
+            footer_row.addWidget(self._quit_btn)
+            root.addLayout(footer_row)
+
+        def _set_feedback_text(self, text: str) -> None:
+            self._feedback_lbl.setText(text)
+
+        def _on_animation_started(self, effect: str) -> None:
+            self._active_animation = effect
+            state = LightingState(
+                mode="animate",
+                red=self._red,
+                green=self._green,
+                blue=self._blue,
+                brightness=self._brightness,
+                mobo_zone="all",
+                animation_name=effect,
+            )
+            try:
+                save_config(state)
+            except (OSError, ValueError):
+                pass
+            label = ANIMATION_SHORT_LABELS.get(effect, effect)
+            self._tray.setToolTip(f"FuryRGB — {label}")
+
+        def _restore_ram_after_animation(self) -> None:
+            self._active_animation = None
+            mode = "off" if (not self._power_on or self._brightness == 0) else ("sync-mobo" if self._sync_mobo else "static")
+            state = LightingState(
+                mode=mode,
+                red=self._red,
+                green=self._green,
+                blue=self._blue,
+                brightness=self._brightness,
+                mobo_zone="all",
+            )
+            if not self._groups or self._busy:
+                try:
+                    save_config(state)
+                except (OSError, ValueError):
+                    pass
+                self._sync_controls_from_state()
+                return
+            self._start_apply(state, msg="Stopped animation and restored saved lighting")
 
         def _build_tray(self) -> None:
             self._tray = QSystemTrayIcon(self)
             self._tray.activated.connect(self._on_tray_activated)
 
-            menu = QMenu()
+            self._tray_menu = QMenu(self)
+            menu = self._tray_menu
             self._act_show = QAction("Open FuryRGB", self)
             self._act_show.triggered.connect(self.bring_to_front)
             menu.addAction(self._act_show)
@@ -622,7 +701,31 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             menu.addSeparator()
 
-            act_quit = QAction("Quit FuryRGB", self)
+            anim_menu = menu.addMenu("Animations")
+            self._anim_tray_actions: list[QAction] = []
+            for effect_key in ANIMATION_NAMES:
+                label = ANIMATION_SHORT_LABELS.get(effect_key, effect_key.title())
+                act = QAction(label, self)
+                act.triggered.connect(lambda _checked=False, k=effect_key: self._anim_tab.start_animation(k))
+                anim_menu.addAction(act)
+                self._anim_tray_actions.append(act)
+
+            anim_menu.addSeparator()
+            self._act_stop_anim = QAction("Stop Animation", self)
+            self._act_stop_anim.triggered.connect(
+                lambda: self._anim_tab.stop_animation(restore_mobo=True, restore_static=True)
+            )
+            anim_menu.addAction(self._act_stop_anim)
+
+            menu.addSeparator()
+
+            self._act_tray_stop = QAction("Stop Animation", self)
+            self._act_tray_stop.triggered.connect(
+                lambda: self._anim_tab.stop_animation(restore_mobo=True, restore_static=True)
+            )
+            menu.addAction(self._act_tray_stop)
+
+            act_quit = QAction("Exit / Quit FuryRGB", self)
             act_quit.triggered.connect(self._quit_app)
             menu.addAction(act_quit)
 
@@ -632,7 +735,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             if QSystemTrayIcon.isSystemTrayAvailable():
                 self._tray.show()
 
+        def contextMenuEvent(self, event) -> None:
+            menu = QMenu(self)
+
+            act_stop = QAction("Stop Animation", self)
+            act_stop.setEnabled(self._anim_tab.is_animating())
+            act_stop.triggered.connect(
+                lambda: self._anim_tab.stop_animation(restore_mobo=True, restore_static=True)
+            )
+            menu.addAction(act_stop)
+
+            if QSystemTrayIcon.isSystemTrayAvailable() and self._tray.isVisible():
+                act_hide = QAction("Hide to Tray", self)
+                act_hide.triggered.connect(self.hide)
+                menu.addAction(act_hide)
+
+            menu.addSeparator()
+
+            act_exit = QAction("Exit / Quit FuryRGB", self)
+            act_exit.triggered.connect(self._quit_app)
+            menu.addAction(act_exit)
+
+            menu.exec(event.globalPos())
+
         def _quit_app(self) -> None:
+            self._anim_tab.stop_animation(restore_mobo=True, restore_static=False)
             self._tray.hide()
             QApplication.quit()
 
@@ -646,6 +773,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 event.ignore()
                 self.hide()
             else:
+                self._anim_tab.stop_animation(restore_mobo=True, restore_static=False)
                 event.accept()
                 QApplication.quit()
 
@@ -725,7 +853,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             icon = make_ram_icon(self._red, self._green, self._blue, lit)
             self.setWindowIcon(icon)
             self._tray.setIcon(icon)
-            tooltip_state = "OFF" if not lit else f"{format_hex_color(self._red, self._green, self._blue)} @ {self._brightness}%"
+            if self._active_animation is not None:
+                tooltip_state = ANIMATION_SHORT_LABELS.get(self._active_animation, self._active_animation)
+            else:
+                tooltip_state = "OFF" if not lit else f"{format_hex_color(self._red, self._green, self._blue)} @ {self._brightness}%"
             self._tray.setToolTip(f"FuryRGB — {tooltip_state}")
 
         def _set_busy(self, busy: bool) -> None:
@@ -807,6 +938,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         def _detect_async(self) -> None:
             if self._busy:
                 return
+            self._anim_tab.stop_animation(restore_mobo=True, restore_static=False)
             self._set_busy(True)
             self._hw_label.setText("Detecting Kingston FURY RAM & Motherboard…")
             worker = DetectWorker()
@@ -855,11 +987,23 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else:
                     self._hw_label.setText(summary)
 
+            self._anim_tab.set_hardware(self._groups, self._mobo_color)
             self._set_busy(False)
+
+            if self._pending_startup_animation is not None:
+                startup_anim = self._pending_startup_animation
+                self._pending_startup_animation = None
+                has_any_hw = bool(self._groups) or bool(
+                    self._mobo_color is not None and self._mobo_color.direct_writable
+                )
+                if has_any_hw:
+                    self._anim_tab.start_animation(startup_anim)
 
         def _start_apply(self, state: LightingState | None, *, read_mobo_fresh: bool = False, msg: str = "") -> None:
             if self._busy or not self._groups:
                 return
+            self._active_animation = None
+            self._anim_tab.stop_animation(restore_mobo=read_mobo_fresh, restore_static=False)
             self._set_busy(True)
             self._feedback_lbl.setText("Applying to RAM…")
             worker = ApplyWorker(list(self._groups), state, read_mobo_fresh=read_mobo_fresh, toast_msg=msg)
@@ -980,6 +1124,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         def _start_mobo_apply(self, *, turn_off: bool) -> None:
             if self._busy or self._mobo_color is None or not self._mobo_color.writable:
                 return
+            self._anim_tab.stop_animation(restore_mobo=False, restore_static=False)
             save_flash = self._mobo_flash_chk.isChecked()
             sync_groups = list(self._groups) if (self._sync_mobo and self._groups) else []
             self._set_busy(True)

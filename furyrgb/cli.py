@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import signal
 import sys
+import time
 from typing import Sequence
 
 from . import __version__
+from .animations import ANIMATION_LABELS, ANIMATION_NAMES
+from .animator import AnimationRunner
 from .config import (
     LightingState,
     default_config_path,
@@ -18,8 +22,10 @@ from .config import (
 )
 from .controller import FuryController
 from .detect import FuryDeviceGroup, detect_fury_devices
+from .layout import default_layout_path, load_layout, merge_layout_with_hardware
 from .motherboard import (
     ZONE_SLOTS,
+    MotherboardColor,
     MotherboardReadError,
     MotherboardWriteError,
     read_motherboard_color,
@@ -88,6 +94,9 @@ def cmd_status(_args: argparse.Namespace) -> int:
             f"Saved config : Match Motherboard (zone={saved.mobo_zone}, "
             f"last {saved.hex_color} @ {saved.brightness}%) ({default_config_path()})"
         )
+    elif saved.mode == "animate":
+        label = ANIMATION_LABELS.get(saved.animation_name, saved.animation_name)
+        print(f"Saved config : Animation {label} ({saved.animation_name}) ({default_config_path()})")
     else:
         print(f"Saved config : Static {saved.hex_color} @ {saved.brightness}% ({default_config_path()})")
 
@@ -180,6 +189,13 @@ def cmd_restore(_args: argparse.Namespace) -> int:
     saved = load_config()
     if saved is None:
         print("No saved configuration found; nothing to restore.")
+        return 0
+    if saved.mode == "animate":
+        label = ANIMATION_LABELS.get(saved.animation_name, saved.animation_name)
+        print(
+            f"Saved state is animation {label} ({saved.animation_name}); "
+            "resumed automatically by FuryRGB tray app on login."
+        )
         return 0
     groups = _require_devices()
 
@@ -292,6 +308,184 @@ def cmd_gui(args: argparse.Namespace) -> int:
     return gui_main()
 
 
+def _detect_hardware_and_layout() -> tuple[list[FuryDeviceGroup], MotherboardColor | None, object]:
+    groups = detect_fury_devices()
+    mobo: MotherboardColor | None = None
+    try:
+        mobo = read_motherboard_color(zone="all")
+    except MotherboardReadError:
+        mobo = None
+    saved_layout = load_layout()
+    layout = merge_layout_with_hardware(saved_layout, groups, mobo)
+    return groups, mobo, layout
+
+
+def _restore_ram_after_animation(groups: list[FuryDeviceGroup]) -> None:
+    saved = load_config()
+    if saved is None or not groups:
+        return
+    try:
+        effective = saved
+        if saved.mode == "animate":
+            effective = LightingState(
+                mode="off" if saved.brightness == 0 else "static",
+                red=saved.red,
+                green=saved.green,
+                blue=saved.blue,
+                brightness=saved.brightness,
+                mobo_zone=saved.mobo_zone,
+            )
+        elif saved.mode == "sync-mobo":
+            try:
+                mobo = read_motherboard_color(zone=saved.mobo_zone)
+                chosen_br = 0 if mobo.is_off else saved.brightness
+                effective = LightingState(
+                    mode="off" if (mobo.is_off or chosen_br == 0) else "static",
+                    red=mobo.red,
+                    green=mobo.green,
+                    blue=mobo.blue,
+                    brightness=chosen_br,
+                    mobo_zone=saved.mobo_zone,
+                )
+            except MotherboardReadError:
+                effective = saved
+        for group in groups:
+            FuryController(group).apply_state(effective)
+    except (SMBusError, OSError, ValueError):
+        pass
+
+
+def cmd_animate(args: argparse.Namespace) -> int:
+    speed = float(args.speed)
+    if not (0.2 <= speed <= 3.0):
+        raise ValueError(f"speed must be in 0.2..3.0, got {speed!r}")
+    brightness = validate_brightness(args.brightness)
+    if args.duration is not None and args.duration <= 0:
+        raise ValueError(f"duration must be > 0, got {args.duration!r}")
+
+    groups, mobo, layout = _detect_hardware_and_layout()
+    use_ram = (not args.no_ram) and bool(groups)
+    use_mobo = (not args.no_mobo) and bool(mobo is not None and mobo.direct_writable)
+
+    if not use_ram and not use_mobo:
+        raise RuntimeError(
+            "No direct-addressable RAM or MSI 0x51 motherboard hardware available to animate."
+        )
+
+    targets: list[str] = []
+    if use_ram:
+        targets.append(f"RAM ({sum(g.total_leds for g in groups)} LEDs)")
+    if use_mobo:
+        targets.append("MSI ARGB (Report 0x51)")
+    label = ANIMATION_LABELS.get(args.effect, args.effect)
+    print(f"Running {label} @ speed={speed:.2f}x, brightness={brightness}% on {', '.join(targets)}.")
+    print("Press Ctrl+C to stop and restore previous lighting.")
+
+    errors: list[str] = []
+    runner = AnimationRunner(
+        layout=layout,  # type: ignore[arg-type]
+        groups=groups,
+        use_ram=use_ram,
+        use_mobo=use_mobo,
+        on_error=lambda msg: (errors.append(msg), print(f"Warning: {msg}", file=sys.stderr)),
+    )
+
+    stop_requested = False
+
+    def _on_sig(_signum: int, _frame: object) -> None:
+        nonlocal stop_requested
+        stop_requested = True
+
+    prev_int = signal.signal(signal.SIGINT, _on_sig)
+    prev_term = signal.signal(signal.SIGTERM, _on_sig)
+    try:
+        runner.start(args.effect, speed=speed, brightness=brightness)
+        start_ts = time.monotonic()
+        while not stop_requested:
+            if args.duration is not None and (time.monotonic() - start_ts) >= args.duration:
+                break
+            time.sleep(0.05)
+    finally:
+        signal.signal(signal.SIGINT, prev_int)
+        signal.signal(signal.SIGTERM, prev_term)
+        runner.stop(restore_mobo=True)
+        if use_ram:
+            _restore_ram_after_animation(groups)
+
+    print("Animation stopped; restored previous lighting.")
+    return 0
+
+
+def cmd_pulse(args: argparse.Namespace) -> int:
+    brightness = validate_brightness(args.brightness)
+    if args.duration <= 0:
+        raise ValueError(f"duration must be > 0, got {args.duration!r}")
+
+    groups, mobo, layout = _detect_hardware_and_layout()
+    target = args.target.strip()
+    matched_ids = [
+        n.id for n in layout.nodes  # type: ignore[attr-defined]
+        if n.id == target or n.channel_key == target or n.label.lower() == target.lower()
+    ]
+    if not matched_ids:
+        raise ValueError(
+            f"No light or channel matched {target!r}. Run `furyrgb layout` to see available light IDs."
+        )
+
+    use_ram = bool(groups) and any(lid.startswith("ram:") for lid in matched_ids)
+    use_mobo = bool(mobo is not None and mobo.direct_writable) and any(
+        lid.startswith("mobo:") for lid in matched_ids
+    )
+    if not use_ram and not use_mobo:
+        raise RuntimeError(f"Hardware for target {target!r} is not currently available.")
+
+    print(f"Pulsing {len(matched_ids)} LED(s) for {target!r} for {args.duration:.1f}s… (Ctrl+C to stop)")
+    runner = AnimationRunner(
+        layout=layout,  # type: ignore[arg-type]
+        groups=groups,
+        use_ram=use_ram,
+        use_mobo=use_mobo,
+        on_error=lambda msg: print(f"Warning: {msg}", file=sys.stderr),
+    )
+
+    stop_requested = False
+
+    def _on_sig(_signum: int, _frame: object) -> None:
+        nonlocal stop_requested
+        stop_requested = True
+
+    prev_int = signal.signal(signal.SIGINT, _on_sig)
+    prev_term = signal.signal(signal.SIGTERM, _on_sig)
+    try:
+        runner.start("pulse", pulse_targets=matched_ids, brightness=brightness)
+        start_ts = time.monotonic()
+        while not stop_requested and (time.monotonic() - start_ts) < args.duration:
+            time.sleep(0.05)
+    finally:
+        signal.signal(signal.SIGINT, prev_int)
+        signal.signal(signal.SIGTERM, prev_term)
+        runner.stop(restore_mobo=True)
+        if use_ram:
+            _restore_ram_after_animation(groups)
+
+    return 0
+
+
+def cmd_layout(_args: argparse.Namespace) -> int:
+    groups, mobo, layout = _detect_hardware_and_layout()
+    saved_exists = default_layout_path().is_file()
+    print(
+        f"2D LED Layout ({layout.grid_width}x{layout.grid_height}, "  # type: ignore[attr-defined]
+        f"{len(layout.nodes)} lights) [{'saved' if saved_exists else 'default'}]: "  # type: ignore[attr-defined]
+        f"{default_layout_path()}"
+    )
+    for ch in layout.channels():  # type: ignore[attr-defined]
+        members = layout.nodes_in_channel(ch)  # type: ignore[attr-defined]
+        coords = ", ".join(f"#{n.led_index + 1}@({n.x},{n.y})" for n in members)
+        print(f"  {ch} ({len(members)} LEDs): {coords}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="furyrgb",
@@ -398,6 +592,60 @@ def build_parser() -> argparse.ArgumentParser:
     p_auto = sub.add_parser("autostart", help="Manage systemd user service to restore color on login")
     p_auto.add_argument("action", choices=("enable", "disable", "status"))
     p_auto.set_defaults(func=cmd_autostart)
+
+    p_anim = sub.add_parser(
+        "animate",
+        help="Run a 2D spatial RGB animation using your 2D LED layout",
+    )
+    p_anim.add_argument("effect", choices=ANIMATION_NAMES, help="Animation effect to run")
+    p_anim.add_argument(
+        "-s",
+        "--speed",
+        type=float,
+        default=1.0,
+        help="Animation speed multiplier 0.2..3.0 (default: 1.0)",
+    )
+    p_anim.add_argument(
+        "-b",
+        "--brightness",
+        type=int,
+        default=80,
+        help="Brightness percentage 0..100 (default: 80)",
+    )
+    p_anim.add_argument("--no-ram", action="store_true", help="Exclude Kingston FURY RAM LEDs")
+    p_anim.add_argument("--no-mobo", action="store_true", help="Exclude MSI Motherboard ARGB headers")
+    p_anim.add_argument(
+        "-d",
+        "--duration",
+        type=float,
+        default=None,
+        help="Optional duration in seconds (omit to run until Ctrl+C)",
+    )
+    p_anim.set_defaults(func=cmd_animate)
+
+    p_pulse = sub.add_parser(
+        "pulse",
+        help="Pulse a specific light ID or channel (e.g. ram:0x60:0 or mobo:jargb1:3) to locate it",
+    )
+    p_pulse.add_argument("target", help="Light ID (ram:0x60:0), channel (mobo:jargb1), or label")
+    p_pulse.add_argument(
+        "-d",
+        "--duration",
+        type=float,
+        default=5.0,
+        help="Pulse duration in seconds (default: 5.0)",
+    )
+    p_pulse.add_argument(
+        "-b",
+        "--brightness",
+        type=int,
+        default=95,
+        help="Pulse brightness percentage 0..100 (default: 95)",
+    )
+    p_pulse.set_defaults(func=cmd_pulse)
+
+    p_layout = sub.add_parser("layout", help="Show current 2D LED layout coordinates and light IDs")
+    p_layout.set_defaults(func=cmd_layout)
 
     p_gui = sub.add_parser("gui", help="Launch the desktop graphical interface")
     p_gui.add_argument("--tray", action="store_true", help="Start minimized in the taskbar system tray")

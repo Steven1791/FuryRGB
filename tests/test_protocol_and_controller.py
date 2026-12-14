@@ -24,10 +24,13 @@ from furyrgb.protocol import (
     FURY_REG_MODEL,
     FURY_REG_NUM_COLORS,
     FURY_REG_NUM_SLOTS,
+    SPD_DDR4_MFG_OFFSET,
+    SPD_DDR4_PART_OFFSET,
     SPD_DDR5_FURY_MODEL_OFFSET,
     SPD_DDR5_FURY_VARIANT_OFFSET,
     SPD_DDR5_MFG_OFFSET,
     SPD_DDR5_PART_OFFSET,
+    SPD_MEM_TYPE_DDR4,
     SPD_MEM_TYPE_DDR5,
     SPD_MEM_TYPE_OFFSET,
     format_hex_color,
@@ -55,6 +58,19 @@ def _make_ddr5_spd(
     return bytes(buf)
 
 
+def _make_ddr4_spd(
+    *,
+    mfg: bytes = b"\x01\x98",
+    part: str = "KF432C16BB/16",
+) -> bytes:
+    buf = bytearray(512)
+    buf[SPD_MEM_TYPE_OFFSET] = SPD_MEM_TYPE_DDR4
+    buf[SPD_DDR4_MFG_OFFSET : SPD_DDR4_MFG_OFFSET + 2] = mfg
+    part_bytes = part.encode("ascii").ljust(20, b" ")
+    buf[SPD_DDR4_PART_OFFSET : SPD_DDR4_PART_OFFSET + 20] = part_bytes
+    return bytes(buf)
+
+
 class FakeFurySMBus:
     """In-memory mock of a multi-stick Kingston FURY SMBus."""
 
@@ -65,6 +81,7 @@ class FakeFurySMBus:
         self.in_tx: dict[int, bool] = {a: False for a in stick_addrs}
         self.regs: dict[int, dict[int, int]] = {}
         self.flaky_reads: dict[tuple[int, int], int] = {}
+        self.raw_read_queue: dict[tuple[int, int], list[int]] = {}
         self.fail_on_write: tuple[int, int] | None = None
 
         for a in stick_addrs:
@@ -98,6 +115,9 @@ class FakeFurySMBus:
         self.ops.append(("R", addr, register, None))
         if addr not in self.regs:
             raise SMBusError(f"No device at 0x{addr:02X}")
+        queued = self.raw_read_queue.get((addr, register))
+        if queued:
+            return queued.pop(0)
         flaky_left = self.flaky_reads.get((addr, register), 0)
         if flaky_left > 0:
             self.flaky_reads[(addr, register)] = flaky_left - 1
@@ -259,6 +279,110 @@ class TestDetectionAndController(unittest.TestCase):
                 ctrl.apply_static(255, 0, 0, 50)
             # Even after mid-frame error, END_TRANSFER must have been written!
             self.assertFalse(fake_bus.in_tx[0x60])
+
+    def test_ddr5_spd_verified_detects_both_sticks_even_with_corrupted_reg01(self) -> None:
+        """Regression test: DDR5 stick whose register 0x01 returns 0x015A instead of 'F' must still be detected."""
+        with tempfile.TemporaryDirectory() as tmp:
+            sysfs = Path(tmp)
+            (sysfs / "i2c-9").mkdir()
+            (sysfs / "i2c-9" / "name").write_text("SMBus PIIX4 adapter port 0 at 0b00\n")
+            for slot in (0, 1):
+                d = sysfs / f"9-005{slot}"
+                d.mkdir()
+                (d / "eeprom").write_bytes(_make_ddr5_spd(variant=0x01, model=0x10))
+
+            fake_bus = FakeFurySMBus(9, [0x60, 0x61], initial_mode=FURY_MODE_STATIC)
+            # Reproduce live hardware bug: 0x60 register 0x01 returns 0x01 instead of 0x46 ('F')
+            fake_bus.regs[0x60][0x01] = 0x01
+
+            groups = detect_fury_devices(
+                sysfs_i2c_root=sysfs,
+                bus_factory=lambda _n: fake_bus,
+                use_lock=False,
+                sleep_fn=lambda _s: None,
+            )
+            self.assertEqual(len(groups), 1)
+            self.assertEqual(groups[0].addresses, (0x60, 0x61))
+            self.assertEqual(groups[0].sticks[0].model_code, 0x10)
+            self.assertEqual(groups[0].sticks[0].model_name, "Kingston FURY Beast DDR5")
+            # Must not touch signature register 0x01 for SPD-verified DDR5 sticks (matches OpenRGB)
+            sig_reads = [op for op in fake_bus.ops if op[0] == "R" and op[2] in (0x01, 0x02, 0x03, 0x04)]
+            self.assertEqual(sig_reads, [])
+
+            ctrl = FuryController(
+                groups[0],
+                bus_factory=lambda _n: fake_bus,
+                use_lock=False,
+                sleep_fn=lambda _s: None,
+            )
+            ctrl.apply_static(255, 85, 0, 63)
+            for addr in (0x60, 0x61):
+                self.assertEqual(fake_bus.regs[addr][FURY_REG_NUM_SLOTS], 2)
+                self.assertEqual(fake_bus.regs[addr][FURY_REG_MODE_BASE_RED], 255)
+                self.assertEqual(fake_bus.regs[addr][FURY_REG_MODE_BASE_GREEN], 85)
+                self.assertEqual(fake_bus.regs[addr][FURY_REG_MODE_BASE_BLUE], 0)
+                self.assertEqual(fake_bus.regs[addr][FURY_REG_BRIGHTNESS], 63)
+
+    def test_ddr4_detection_retries_byte_shifted_glitch_and_rejects_non_fury(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sysfs = Path(tmp)
+            (sysfs / "i2c-9").mkdir()
+            (sysfs / "i2c-9" / "name").write_text("SMBus PIIX4 adapter port 0 at 0b00\n")
+            for slot in (0, 1):
+                d = sysfs / f"9-005{slot}"
+                d.mkdir()
+                (d / "eeprom").write_bytes(_make_ddr4_spd())
+
+            fake_bus = FakeFurySMBus(9, [0x58, 0x59], initial_mode=FURY_MODE_STATIC)
+            fake_bus.regs[0x58][FURY_REG_MODEL] = 0x23
+            # Slot 0 has a byte-shifted 0x5AFF glitch then 0xFFFF before succeeding
+            fake_bus.raw_read_queue[(0x58, 0x01)] = [0x5AFF, 0xFFFF]
+            # Slot 1 is a non-FURY device at 0x59
+            fake_bus.regs[0x59][0x01] = ord("N")
+            fake_bus.regs[0x59][0x02] = ord("O")
+            fake_bus.regs[0x59][0x03] = ord("P")
+            fake_bus.regs[0x59][0x04] = ord("E")
+
+            groups = detect_fury_devices(
+                sysfs_i2c_root=sysfs,
+                bus_factory=lambda _n: fake_bus,
+                use_lock=False,
+                sleep_fn=lambda _s: None,
+            )
+            self.assertEqual(len(groups), 1)
+            self.assertEqual(groups[0].addresses, (0x58,))
+            self.assertEqual(groups[0].sticks[0].model_code, 0x23)
+
+    def test_apply_static_sends_preamble_when_only_second_stick_is_non_static(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sysfs = Path(tmp)
+            (sysfs / "i2c-9").mkdir()
+            (sysfs / "i2c-9" / "name").write_text("SMBus PIIX4 adapter port 0 at 0b00\n")
+            for slot in (0, 1):
+                d = sysfs / f"9-005{slot}"
+                d.mkdir()
+                (d / "eeprom").write_bytes(_make_ddr5_spd())
+
+            fake_bus = FakeFurySMBus(9, [0x60, 0x61], initial_mode=FURY_MODE_STATIC)
+            fake_bus.regs[0x61][FURY_REG_MODE] = FURY_MODE_RAINBOW
+            groups = detect_fury_devices(
+                sysfs_i2c_root=sysfs,
+                bus_factory=lambda _n: fake_bus,
+                use_lock=False,
+                sleep_fn=lambda _s: None,
+            )
+            fake_bus.ops.clear()
+            ctrl = FuryController(
+                groups[0],
+                bus_factory=lambda _n: fake_bus,
+                use_lock=False,
+                sleep_fn=lambda _s: None,
+            )
+            ctrl.apply_static(200, 100, 50, 75)
+            index_writes = [op for op in fake_bus.ops if op[0] == "W" and op[2] == FURY_REG_INDEX]
+            self.assertEqual(len(index_writes), 2)
+            self.assertEqual(fake_bus.regs[0x60][FURY_REG_MODE], FURY_MODE_STATIC)
+            self.assertEqual(fake_bus.regs[0x61][FURY_REG_MODE], FURY_MODE_STATIC)
 
 
 if __name__ == "__main__":

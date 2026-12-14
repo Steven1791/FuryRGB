@@ -1,0 +1,1025 @@
+{
+  "animation_brightness": 100,
+  "animation_name": "gta6",
+  "animation_speed": 0.67,
+  "channel_brightness": {
+    "mobo:jargb1": 80,
+    "mobo:jargb2": 60,
+    "mobo:jargb3": 100,
+    "ram:0x60": 16,
+    "ram:0x61": 16
+  },
+  "grid_height": 26,
+  "grid_width": 31,
+  "mobo_zone_counts": {
+    "jaf": 0,
+    "jargb1": 16,
+    "jargb2": 30,
+    "jargb3": 30
+  },
+  "nodes": [
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:0",
+      "label": "RAM 0x60 #1",
+      "led_index": 0,
+      "source": "ram",
+      "x": 15,
+      "y": 7
+    },
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:1",
+      "label": "RAM 0x60 #2",
+      "led_index": 1,
+      "source": "ram",
+      "x": 15,
+      "y": 8
+    },
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:2",
+      "label": "RAM 0x60 #3",
+      "led_index": 2,
+      "source": "ram",
+      "x": 15,
+      "y": 9
+    },
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:3",
+      "label": "RAM 0x60 #4",
+      "led_index": 3,
+      "source": "ram",
+      "x": 15,
+      "y": 10
+    },
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:4",
+      "label": "RAM 0x60 #5",
+      "led_index": 4,
+      "source": "ram",
+      "x": 15,
+      "y": 11
+    },
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:5",
+      "label": "RAM 0x60 #6",
+      "led_index": 5,
+      "source": "ram",
+      "x": 15,
+      "y": 12
+    },
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:6",
+      "label": "RAM 0x60 #7",
+      "led_index": 6,
+      "source": "ram",
+      "x": 15,
+      "y": 13
+    },
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:7",
+      "label": "RAM 0x60 #8",
+      "led_index": 7,
+      "source": "ram",
+      "x": 15,
+      "y": 14
+    },
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:8",
+      "label": "RAM 0x60 #9",
+      "led_index": 8,
+      "source": "ram",
+      "x": 15,
+      "y": 15
+    },
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:9",
+      "label": "RAM 0x60 #10",
+      "led_index": 9,
+      "source": "ram",
+      "x": 15,
+      "y": 16
+    },
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:10",
+      "label": "RAM 0x60 #11",
+      "led_index": 10,
+      "source": "ram",
+      "x": 15,
+      "y": 17
+    },
+    {
+      "channel": "0x60",
+      "enabled": true,
+      "id": "ram:0x60:11",
+      "label": "RAM 0x60 #12",
+      "led_index": 11,
+      "source": "ram",
+      "x": 15,
+      "y": 18
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:0",
+      "label": "RAM 0x61 #1",
+      "led_index": 0,
+      "source": "ram",
+      "x": 16,
+      "y": 18
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:1",
+      "label": "RAM 0x61 #2",
+      "led_index": 1,
+      "source": "ram",
+      "x": 16,
+      "y": 17
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:2",
+      "label": "RAM 0x61 #3",
+      "led_index": 2,
+      "source": "ram",
+      "x": 16,
+      "y": 16
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:3",
+      "label": "RAM 0x61 #4",
+      "led_index": 3,
+      "source": "ram",
+      "x": 16,
+      "y": 15
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:4",
+      "label": "RAM 0x61 #5",
+      "led_index": 4,
+      "source": "ram",
+      "x": 16,
+      "y": 14
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:5",
+      "label": "RAM 0x61 #6",
+      "led_index": 5,
+      "source": "ram",
+      "x": 16,
+      "y": 13
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:6",
+      "label": "RAM 0x61 #7",
+      "led_index": 6,
+      "source": "ram",
+      "x": 16,
+      "y": 12
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:7",
+      "label": "RAM 0x61 #8",
+      "led_index": 7,
+      "source": "ram",
+      "x": 16,
+      "y": 11
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:8",
+      "label": "RAM 0x61 #9",
+      "led_index": 8,
+      "source": "ram",
+      "x": 16,
+      "y": 10
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:9",
+      "label": "RAM 0x61 #10",
+      "led_index": 9,
+      "source": "ram",
+      "x": 16,
+      "y": 9
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:10",
+      "label": "RAM 0x61 #11",
+      "led_index": 10,
+      "source": "ram",
+      "x": 16,
+      "y": 8
+    },
+    {
+      "channel": "0x61",
+      "enabled": true,
+      "id": "ram:0x61:11",
+      "label": "RAM 0x61 #12",
+      "led_index": 11,
+      "source": "ram",
+      "x": 16,
+      "y": 7
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:0",
+      "label": "JARGB1 #1",
+      "led_index": 0,
+      "source": "mobo",
+      "x": 5,
+      "y": 19
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:1",
+      "label": "JARGB1 #2",
+      "led_index": 1,
+      "source": "mobo",
+      "x": 5,
+      "y": 18
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:2",
+      "label": "JARGB1 #3",
+      "led_index": 2,
+      "source": "mobo",
+      "x": 5,
+      "y": 16
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:3",
+      "label": "JARGB1 #4",
+      "led_index": 3,
+      "source": "mobo",
+      "x": 5,
+      "y": 14
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:4",
+      "label": "JARGB1 #5",
+      "led_index": 4,
+      "source": "mobo",
+      "x": 5,
+      "y": 12
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:5",
+      "label": "JARGB1 #6",
+      "led_index": 5,
+      "source": "mobo",
+      "x": 5,
+      "y": 10
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:6",
+      "label": "JARGB1 #7",
+      "led_index": 6,
+      "source": "mobo",
+      "x": 5,
+      "y": 8
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:7",
+      "label": "JARGB1 #8",
+      "led_index": 7,
+      "source": "mobo",
+      "x": 5,
+      "y": 7
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:8",
+      "label": "JARGB1 #9",
+      "led_index": 8,
+      "source": "mobo",
+      "x": 8,
+      "y": 19
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:9",
+      "label": "JARGB1 #10",
+      "led_index": 9,
+      "source": "mobo",
+      "x": 8,
+      "y": 18
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:10",
+      "label": "JARGB1 #11",
+      "led_index": 10,
+      "source": "mobo",
+      "x": 8,
+      "y": 16
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:11",
+      "label": "JARGB1 #12",
+      "led_index": 11,
+      "source": "mobo",
+      "x": 8,
+      "y": 14
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:12",
+      "label": "JARGB1 #13",
+      "led_index": 12,
+      "source": "mobo",
+      "x": 8,
+      "y": 12
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:13",
+      "label": "JARGB1 #14",
+      "led_index": 13,
+      "source": "mobo",
+      "x": 8,
+      "y": 10
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:14",
+      "label": "JARGB1 #15",
+      "led_index": 14,
+      "source": "mobo",
+      "x": 8,
+      "y": 8
+    },
+    {
+      "channel": "jargb1",
+      "enabled": true,
+      "id": "mobo:jargb1:15",
+      "label": "JARGB1 #16",
+      "led_index": 15,
+      "source": "mobo",
+      "x": 8,
+      "y": 7
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:0",
+      "label": "JARGB2 #1",
+      "led_index": 0,
+      "source": "mobo",
+      "x": 5,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:1",
+      "label": "JARGB2 #2",
+      "led_index": 1,
+      "source": "mobo",
+      "x": 29,
+      "y": 12
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:2",
+      "label": "JARGB2 #3",
+      "led_index": 2,
+      "source": "mobo",
+      "x": 28,
+      "y": 12
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:3",
+      "label": "JARGB2 #4",
+      "led_index": 3,
+      "source": "mobo",
+      "x": 26,
+      "y": 12
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:4",
+      "label": "JARGB2 #5",
+      "led_index": 4,
+      "source": "mobo",
+      "x": 24,
+      "y": 12
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:5",
+      "label": "JARGB2 #6",
+      "led_index": 5,
+      "source": "mobo",
+      "x": 22,
+      "y": 12
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:6",
+      "label": "JARGB2 #7",
+      "led_index": 6,
+      "source": "mobo",
+      "x": 21,
+      "y": 12
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:7",
+      "label": "JARGB2 #8",
+      "led_index": 7,
+      "source": "mobo",
+      "x": 20,
+      "y": 12
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:8",
+      "label": "JARGB2 #9",
+      "led_index": 8,
+      "source": "mobo",
+      "x": 19,
+      "y": 12
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:9",
+      "label": "JARGB2 #10",
+      "led_index": 9,
+      "source": "mobo",
+      "x": 18,
+      "y": 12
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:10",
+      "label": "JARGB2 #11",
+      "led_index": 10,
+      "source": "mobo",
+      "x": 29,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:11",
+      "label": "JARGB2 #12",
+      "led_index": 11,
+      "source": "mobo",
+      "x": 27,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:12",
+      "label": "JARGB2 #13",
+      "led_index": 12,
+      "source": "mobo",
+      "x": 25,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:13",
+      "label": "JARGB2 #14",
+      "led_index": 13,
+      "source": "mobo",
+      "x": 23,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:14",
+      "label": "JARGB2 #15",
+      "led_index": 14,
+      "source": "mobo",
+      "x": 21,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:15",
+      "label": "JARGB2 #16",
+      "led_index": 15,
+      "source": "mobo",
+      "x": 20,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:16",
+      "label": "JARGB2 #17",
+      "led_index": 16,
+      "source": "mobo",
+      "x": 19,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:17",
+      "label": "JARGB2 #18",
+      "led_index": 17,
+      "source": "mobo",
+      "x": 18,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:18",
+      "label": "JARGB2 #19",
+      "led_index": 18,
+      "source": "mobo",
+      "x": 17,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:19",
+      "label": "JARGB2 #20",
+      "led_index": 19,
+      "source": "mobo",
+      "x": 16,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:20",
+      "label": "JARGB2 #21",
+      "led_index": 20,
+      "source": "mobo",
+      "x": 15,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:21",
+      "label": "JARGB2 #22",
+      "led_index": 21,
+      "source": "mobo",
+      "x": 14,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:22",
+      "label": "JARGB2 #23",
+      "led_index": 22,
+      "source": "mobo",
+      "x": 13,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:23",
+      "label": "JARGB2 #24",
+      "led_index": 23,
+      "source": "mobo",
+      "x": 12,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:24",
+      "label": "JARGB2 #25",
+      "led_index": 24,
+      "source": "mobo",
+      "x": 11,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:25",
+      "label": "JARGB2 #26",
+      "led_index": 25,
+      "source": "mobo",
+      "x": 10,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:26",
+      "label": "JARGB2 #27",
+      "led_index": 26,
+      "source": "mobo",
+      "x": 9,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:27",
+      "label": "JARGB2 #28",
+      "led_index": 27,
+      "source": "mobo",
+      "x": 8,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:28",
+      "label": "JARGB2 #29",
+      "led_index": 28,
+      "source": "mobo",
+      "x": 7,
+      "y": 6
+    },
+    {
+      "channel": "jargb2",
+      "enabled": true,
+      "id": "mobo:jargb2:29",
+      "label": "JARGB2 #30",
+      "led_index": 29,
+      "source": "mobo",
+      "x": 6,
+      "y": 6
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:0",
+      "label": "JARGB3 #1",
+      "led_index": 0,
+      "source": "mobo",
+      "x": 6,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:1",
+      "label": "JARGB3 #2",
+      "led_index": 1,
+      "source": "mobo",
+      "x": 6,
+      "y": 21
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:2",
+      "label": "JARGB3 #3",
+      "led_index": 2,
+      "source": "mobo",
+      "x": 27,
+      "y": 20
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:3",
+      "label": "JARGB3 #4",
+      "led_index": 3,
+      "source": "mobo",
+      "x": 26,
+      "y": 20
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:4",
+      "label": "JARGB3 #5",
+      "led_index": 4,
+      "source": "mobo",
+      "x": 25,
+      "y": 20
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:5",
+      "label": "JARGB3 #6",
+      "led_index": 5,
+      "source": "mobo",
+      "x": 24,
+      "y": 20
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:6",
+      "label": "JARGB3 #7",
+      "led_index": 6,
+      "source": "mobo",
+      "x": 23,
+      "y": 20
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:7",
+      "label": "JARGB3 #8",
+      "led_index": 7,
+      "source": "mobo",
+      "x": 22,
+      "y": 20
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:8",
+      "label": "JARGB3 #9",
+      "led_index": 8,
+      "source": "mobo",
+      "x": 28,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:9",
+      "label": "JARGB3 #10",
+      "led_index": 9,
+      "source": "mobo",
+      "x": 27,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:10",
+      "label": "JARGB3 #11",
+      "led_index": 10,
+      "source": "mobo",
+      "x": 26,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:11",
+      "label": "JARGB3 #12",
+      "led_index": 11,
+      "source": "mobo",
+      "x": 25,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:12",
+      "label": "JARGB3 #13",
+      "led_index": 12,
+      "source": "mobo",
+      "x": 24,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:13",
+      "label": "JARGB3 #14",
+      "led_index": 13,
+      "source": "mobo",
+      "x": 23,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:14",
+      "label": "JARGB3 #15",
+      "led_index": 14,
+      "source": "mobo",
+      "x": 22,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:15",
+      "label": "JARGB3 #16",
+      "led_index": 15,
+      "source": "mobo",
+      "x": 21,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:16",
+      "label": "JARGB3 #17",
+      "led_index": 16,
+      "source": "mobo",
+      "x": 20,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:17",
+      "label": "JARGB3 #18",
+      "led_index": 17,
+      "source": "mobo",
+      "x": 19,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:18",
+      "label": "JARGB3 #19",
+      "led_index": 18,
+      "source": "mobo",
+      "x": 18,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:19",
+      "label": "JARGB3 #20",
+      "led_index": 19,
+      "source": "mobo",
+      "x": 17,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:20",
+      "label": "JARGB3 #21",
+      "led_index": 20,
+      "source": "mobo",
+      "x": 16,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:21",
+      "label": "JARGB3 #22",
+      "led_index": 21,
+      "source": "mobo",
+      "x": 15,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:22",
+      "label": "JARGB3 #23",
+      "led_index": 22,
+      "source": "mobo",
+      "x": 14,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:23",
+      "label": "JARGB3 #24",
+      "led_index": 23,
+      "source": "mobo",
+      "x": 13,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:24",
+      "label": "JARGB3 #25",
+      "led_index": 24,
+      "source": "mobo",
+      "x": 12,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:25",
+      "label": "JARGB3 #26",
+      "led_index": 25,
+      "source": "mobo",
+      "x": 11,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:26",
+      "label": "JARGB3 #27",
+      "led_index": 26,
+      "source": "mobo",
+      "x": 10,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:27",
+      "label": "JARGB3 #28",
+      "led_index": 27,
+      "source": "mobo",
+      "x": 9,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:28",
+      "label": "JARGB3 #29",
+      "led_index": 28,
+      "source": "mobo",
+      "x": 8,
+      "y": 22
+    },
+    {
+      "channel": "jargb3",
+      "enabled": true,
+      "id": "mobo:jargb3:29",
+      "label": "JARGB3 #30",
+      "led_index": 29,
+      "source": "mobo",
+      "x": 7,
+      "y": 22
+    }
+  ],
+  "use_mobo": true,
+  "use_ram": true,
+  "version": 2
+}

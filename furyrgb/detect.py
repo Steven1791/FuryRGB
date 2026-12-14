@@ -44,6 +44,7 @@ from .protocol import (
     SPD_MEM_TYPE_DDR5,
     SPD_MEM_TYPE_OFFSET,
     is_supported_ddr5_spd,
+    leds_per_dimm,
 )
 from .smbus import LinuxSMBus, SMBusError, SMBusInterface, smbus_process_lock
 
@@ -82,6 +83,14 @@ class FuryDeviceGroup:
     def addresses(self) -> tuple[int, ...]:
         return tuple(s.rgb_address for s in self.sticks)
 
+    @property
+    def leds_per_stick(self) -> int:
+        return leds_per_dimm(self.generation)
+
+    @property
+    def total_leds(self) -> int:
+        return len(self.sticks) * self.leds_per_stick
+
     def summary(self) -> str:
         addrs = ", ".join(f"0x{s.rgb_address:02X}" for s in self.sticks)
         parts = sorted({s.part_number for s in self.sticks if s.part_number})
@@ -97,6 +106,7 @@ class _SPDCandidate:
     generation: str
     base_address: int
     part_number: str
+    spd_model_code: int | None
     spd_model_name: str | None
     spd_verified: bool
 
@@ -144,6 +154,7 @@ def parse_spd_eeprom(data: bytes, bus_number: int, slot_index: int) -> _SPDCandi
             generation="DDR5",
             base_address=FURY_BASE_ADDR_DDR5,
             part_number=part,
+            spd_model_code=model,
             spd_model_name=model_name,
             spd_verified=spd_ok,
         )
@@ -163,6 +174,7 @@ def parse_spd_eeprom(data: bytes, bus_number: int, slot_index: int) -> _SPDCandi
             generation="DDR4",
             base_address=FURY_BASE_ADDR_DDR4,
             part_number=part,
+            spd_model_code=None,
             spd_model_name=None,
             spd_verified=False,
         )
@@ -178,14 +190,14 @@ def _read_word_with_retry(
     retries: int = 4,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> int | None:
-    """Read a Fury SMBus word, retrying on transient I/O errors or 0xFFFF reads."""
+    """Read a Fury SMBus word, retrying on transient I/O errors, 0xFFFF, or byte-shifted 0x..FF reads."""
     for _ in range(retries):
         try:
             word = bus.read_word_data(addr, reg)
         except SMBusError:
             word = -1
         sleep_fn(FURY_DELAY_SECONDS)
-        if 0 <= word < 0xFFFF:
+        if 0 <= word < 0xFFFF and (word & 0xFF) != 0xFF:
             return word
     return None
 
@@ -196,7 +208,19 @@ def verify_fury_stick(
     *,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> DetectedStick | None:
-    """Verify a candidate stick on SMBus by reading its FURY signature & model register."""
+    """Verify a candidate stick on SMBus.
+
+    Follows upstream OpenRGB (`KingstonFuryDRAMControllerDetect.cpp`):
+    - When DDR5 SPD has already verified a supported Kingston FURY variant/model
+      (`candidate.spd_verified`), only verify that the RGB microcontroller at
+      `base_address + slot_index` accepts a properly closed transfer transaction
+      (`BEGIN_TRANSFER` -> `END_TRANSFER`). Reading signature register `0x01` on
+      DDR5 is intentionally skipped because Kingston FURY DDR5 firmware can stop
+      returning `'F'` (`0x46`) on `0x01` (e.g. returning `0x015A`) under SMBus
+      contention with `spd5118` while all RGB control registers keep working.
+    - Otherwise (DDR4 or unverified DDR5 SPD), read and verify the `"FURY"`
+      signature and supported model register inside the transaction.
+    """
     addr = candidate.base_address + candidate.slot_index
     supported_models = FURY_DDR5_MODELS if candidate.generation == "DDR5" else FURY_DDR4_MODELS
 
@@ -208,53 +232,75 @@ def verify_fury_stick(
             continue
 
         sleep_fn(FURY_DELAY_SECONDS)
+        end_ok = False
+        result: DetectedStick | None = None
+        should_retry = False
         try:
-            sig_bytes = bytearray()
-            sig_error = False
-            for reg in FURY_SIG_REGS:
-                word = _read_word_with_retry(bus, addr, reg, sleep_fn=sleep_fn)
-                if word is None:
-                    sig_error = True
-                    break
-                sig_bytes.append((word >> 8) & 0xFF)
+            if candidate.spd_verified:
+                model_code = candidate.spd_model_code if candidate.spd_model_code is not None else 0
+                model_name = (
+                    candidate.spd_model_name
+                    or supported_models.get(model_code)
+                    or f"Kingston FURY {candidate.generation}"
+                )
+                result = DetectedStick(
+                    bus_number=candidate.bus_number,
+                    slot_index=candidate.slot_index,
+                    rgb_address=addr,
+                    generation=candidate.generation,
+                    model_code=model_code,
+                    model_name=model_name,
+                    part_number=candidate.part_number,
+                )
+            else:
+                sig_bytes = bytearray()
+                sig_error = False
+                for reg in FURY_SIG_REGS:
+                    word = _read_word_with_retry(bus, addr, reg, sleep_fn=sleep_fn)
+                    if word is None:
+                        sig_error = True
+                        break
+                    sig_bytes.append((word >> 8) & 0xFF)
 
-            if sig_error:
-                # Transient read failure; retry outer attempt
-                continue
-
-            if bytes(sig_bytes) != FURY_SIG_EXPECTED:
-                # Responded cleanly with a non-FURY signature; do not retry
-                return None
-
-            model_word = _read_word_with_retry(bus, addr, FURY_REG_MODEL, sleep_fn=sleep_fn)
-            if model_word is None:
-                continue
-
-            model_code = (model_word >> 8) & 0xFF
-            if model_code not in supported_models:
-                if not candidate.spd_verified:
-                    return None
-
-            model_name = (
-                supported_models.get(model_code)
-                or candidate.spd_model_name
-                or f"Kingston FURY {candidate.generation}"
-            )
-            return DetectedStick(
-                bus_number=candidate.bus_number,
-                slot_index=candidate.slot_index,
-                rgb_address=addr,
-                generation=candidate.generation,
-                model_code=model_code,
-                model_name=model_name,
-                part_number=candidate.part_number,
-            )
+                if sig_error or bytes(sig_bytes) != FURY_SIG_EXPECTED:
+                    # Retry transient SMBus glitches across outer attempts
+                    should_retry = True
+                else:
+                    model_word = _read_word_with_retry(bus, addr, FURY_REG_MODEL, sleep_fn=sleep_fn)
+                    if model_word is None:
+                        should_retry = True
+                    else:
+                        model_code = (model_word >> 8) & 0xFF
+                        if model_code in supported_models:
+                            model_name = (
+                                supported_models.get(model_code)
+                                or candidate.spd_model_name
+                                or f"Kingston FURY {candidate.generation}"
+                            )
+                            result = DetectedStick(
+                                bus_number=candidate.bus_number,
+                                slot_index=candidate.slot_index,
+                                rgb_address=addr,
+                                generation=candidate.generation,
+                                model_code=model_code,
+                                model_name=model_name,
+                                part_number=candidate.part_number,
+                            )
+                        else:
+                            return None
         finally:
             try:
                 bus.write_byte_data(addr, FURY_REG_APPLY, FURY_END_TRANSFER)
                 sleep_fn(FURY_DELAY_SECONDS)
+                end_ok = True
             except SMBusError:
-                pass
+                end_ok = False
+
+        if result is not None and end_ok:
+            return result
+        if should_retry or not end_ok:
+            sleep_fn(FURY_DELAY_SECONDS * (attempt + 1))
+            continue
 
     return None
 
@@ -309,10 +355,12 @@ def detect_fury_devices(
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> list[FuryDeviceGroup]:
     """Discover and verify all Kingston FURY RGB RAM groups on this machine."""
-    candidates_by_bus = scan_spd_candidates(sysfs_i2c_root=sysfs_i2c_root)
     groups: list[FuryDeviceGroup] = []
 
     def _run() -> None:
+        # Read SPD EEPROMs inside the SMBus process lock because first access after
+        # boot triggers live kernel spd5118/ee1004 SMBus reads on the same bus.
+        candidates_by_bus = scan_spd_candidates(sysfs_i2c_root=sysfs_i2c_root)
         for bus_num, (adapter_name, candidates) in sorted(candidates_by_bus.items()):
             # Group by generation in case of unusual multi-gen setups
             by_gen: dict[str, list[_SPDCandidate]] = {}

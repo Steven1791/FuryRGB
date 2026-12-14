@@ -12,30 +12,45 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from .animations import ANIMATION_NAMES
 from .protocol import format_hex_color, validate_brightness, validate_rgb
 
 CONFIG_MAX_BYTES = 8192
-VALID_MODES = frozenset({"static", "off", "sync-mobo"})
+VALID_MODES = frozenset({"static", "off", "sync-mobo", "animate"})
 VALID_MOBO_ZONES = frozenset({"all", "jargb1", "jargb2", "jargb3", "jaf", "jrgb1"})
 SYSTEMD_SERVICE_NAME = "furyrgb-restore.service"
 
 
 @dataclass(frozen=True)
 class LightingState:
-    """User lighting preference (extensible for future animation modes)."""
+    """User lighting preference (static, off, sync-mobo, or 2D animation)."""
 
-    mode: str = "static"  # "static" | "off" | "sync-mobo"
+    mode: str = "static"  # "static" | "off" | "sync-mobo" | "animate"
     red: int = 255
     green: int = 120
     blue: int = 0
     brightness: int = 60
     mobo_zone: str = "all"
+    animation_name: str = ""
 
     def __post_init__(self) -> None:
         if self.mode not in VALID_MODES:
             raise ValueError(f"mode must be one of {sorted(VALID_MODES)}, got {self.mode!r}")
         if self.mobo_zone not in VALID_MOBO_ZONES:
             raise ValueError(f"mobo_zone must be one of {sorted(VALID_MOBO_ZONES)}, got {self.mobo_zone!r}")
+        if not isinstance(self.animation_name, str):
+            raise ValueError(f"animation_name must be a string, got {self.animation_name!r}")
+        if self.mode == "animate":
+            if self.animation_name not in ANIMATION_NAMES:
+                raise ValueError(
+                    f"animation_name must be one of {list(ANIMATION_NAMES)} when mode='animate', "
+                    f"got {self.animation_name!r}"
+                )
+        elif self.animation_name and self.animation_name not in ANIMATION_NAMES:
+            raise ValueError(
+                f"animation_name must be empty or one of {list(ANIMATION_NAMES)}, "
+                f"got {self.animation_name!r}"
+            )
         validate_rgb(self.red, self.green, self.blue)
         validate_brightness(self.brightness)
 
@@ -44,7 +59,7 @@ class LightingState:
         return format_hex_color(self.red, self.green, self.blue)
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        data: dict[str, object] = {
             "version": 1,
             "mode": self.mode,
             "red": self.red,
@@ -53,6 +68,9 @@ class LightingState:
             "brightness": self.brightness,
             "mobo_zone": self.mobo_zone,
         }
+        if self.animation_name:
+            data["animation_name"] = self.animation_name
+        return data
 
     @classmethod
     def from_dict(cls, data: object) -> LightingState:
@@ -64,6 +82,7 @@ class LightingState:
         blue = data.get("blue", 0)
         brightness = data.get("brightness", 60)
         mobo_zone = data.get("mobo_zone", "all")
+        animation_name = data.get("animation_name", "")
         return cls(
             mode=mode,
             red=red,
@@ -71,6 +90,7 @@ class LightingState:
             blue=blue,
             brightness=brightness,
             mobo_zone=mobo_zone,
+            animation_name=animation_name,
         )
 
 

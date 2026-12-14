@@ -61,6 +61,44 @@ class TestConfigSecurity(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_config(bad_bool)
 
+            bad_anim_missing = Path(tmp) / "bad_anim_missing.json"
+            bad_anim_missing.write_text('{"mode":"animate","red":0,"green":0,"blue":0,"brightness":50}')
+            with self.assertRaises(ValueError):
+                load_config(bad_anim_missing)
+
+            bad_anim_name = Path(tmp) / "bad_anim_name.json"
+            bad_anim_name.write_text(
+                '{"mode":"animate","animation_name":"not-real","red":0,"green":0,"blue":0,"brightness":50}'
+            )
+            with self.assertRaises(ValueError):
+                load_config(bad_anim_name)
+
+    def test_animate_mode_roundtrip_and_restore_noop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "furyrgb" / "config.json"
+            state = LightingState(
+                mode="animate",
+                red=255,
+                green=110,
+                blue=0,
+                brightness=63,
+                animation_name="gta6",
+            )
+            save_config(state, cfg)
+            loaded = load_config(cfg)
+            self.assertEqual(loaded, state)
+            self.assertEqual(loaded.animation_name, "gta6")
+
+            old_xdg = os.environ.get("XDG_CONFIG_HOME")
+            os.environ["XDG_CONFIG_HOME"] = tmp
+            try:
+                self.assertEqual(cli_main(["restore"]), 0)
+            finally:
+                if old_xdg is None:
+                    os.environ.pop("XDG_CONFIG_HOME", None)
+                else:
+                    os.environ["XDG_CONFIG_HOME"] = old_xdg
+
 
 class TestCLIColorParsing(unittest.TestCase):
     def test_parse_color_arg_formats(self) -> None:

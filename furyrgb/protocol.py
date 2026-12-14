@@ -36,10 +36,18 @@ FURY_REG_MODE_BASE_RED = 0x31
 FURY_REG_MODE_BASE_GREEN = 0x32
 FURY_REG_MODE_BASE_BLUE = 0x33
 
-# Per-LED direct registers (reserved for future animation / per-LED support)
+# Per-LED direct registers (0x50 + 3*led_idx, 0x51 + 3*led_idx, 0x52 + 3*led_idx)
 FURY_REG_BASE_RED = 0x50
 FURY_REG_BASE_GREEN = 0x51
 FURY_REG_BASE_BLUE = 0x52
+
+FURY_LEDS_PER_DIMM_DDR4 = 10
+FURY_LEDS_PER_DIMM_DDR5 = 12
+
+
+def leds_per_dimm(generation: str) -> int:
+    """Return the hardware LED count per DIMM for DDR4 (10) or DDR5 (12)."""
+    return FURY_LEDS_PER_DIMM_DDR4 if generation.upper() == "DDR4" else FURY_LEDS_PER_DIMM_DDR5
 
 # Mode values
 FURY_MODE_STATIC = 0x00
